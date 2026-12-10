@@ -798,7 +798,7 @@ async function uploadPickerFiles(id,input){
  if(!picker||!files.length)return;
  const oversized=files.find(f=>f.size>50*1024*1024);
  if(oversized){input.value='';return alert('Each file must be 50 MB or smaller.');}
- const uploaded=[];
+ const uploaded=[],before=Array.isArray(picker.files)?picker.files.slice():[],oldActivity=(db.activity||[]).slice();
  try{
   input.disabled=true;
   for(const file of files){
@@ -808,13 +808,12 @@ async function uploadPickerFiles(id,input){
    if(error)throw error;
    uploaded.push({name:file.name,path,size:file.size,type:file.type||'application/octet-stream',uploadedAt:new Date().toISOString()});
   }
-  const before=Array.isArray(picker.files)?picker.files.slice():[];
   picker.files=[...before,...uploaded];
-  try{await saveCloudOrThrow();}catch(e){picker.files=before;throw e;}
   logActivity('Picker Files Updated',picker.name+' • '+picker.line+' • '+uploaded.length+' file(s)');
   await saveCloudOrThrow();
   alert(uploaded.length+' file(s) uploaded and saved for '+picker.name+'.');
  }catch(e){
+  picker.files=before;db.activity=oldActivity;
   if(uploaded.length)await sb.storage.from('teamguard-picker-files').remove(uploaded.map(f=>f.path));
   console.error('Picker file upload failed:',e);
   alert('File upload failed: '+(e.message||'Please try again.'));
