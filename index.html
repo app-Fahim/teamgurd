@@ -159,6 +159,8 @@ input[type="date"]{color-scheme:light}
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.12.3/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
 <script>
 const SUPABASE_URL="https://rnzkamwisslzcbweptbd.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_LHxRrBGwJtkiGruccwjudQ_Gqcq86RQ";
@@ -582,8 +584,8 @@ function downloadSuperAdminReportsCSV(){
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='TeamGuard-'+(superAdminCurrentStoreName||'Store').replace(/[^a-z0-9_-]/gi,'_')+'-Reports.csv';a.click();URL.revokeObjectURL(url);
 }
 
-function navItems(){return current.role==='manager'?[['dashboard','▦','Overview'],['productUpload','⇧','Upload Products'],['leaders','♙','Leaders'],['performance','▥','Employee Performance'],['notifications','♢','Notifications'+((db.notifications||[]).filter(n=>!n.read).length?' ('+(db.notifications||[]).filter(n=>!n.read).length+')':'')],['pickers','☷','Pickers & Lines'],['schedule','▦','Weekly Schedule'],['reports','▤','All Reports'],['account','⚙','My Account'],['backup','⬇','Backup & Restore']]:[['dashboard','▦','My Dashboard'],['inspection','✓','Today Inspection'],['reports','▤','My Reports']]}
-function render(){if(current?.role==='super_admin'){superAdminPage();return}if(pruneExpiredNotifications())save();document.getElementById('navs').innerHTML=navItems().map(([id,ic,n])=>`<button class="nav ${page===id?'active':''}" onclick="go('${id}')">${ic} ${n}</button>`).join('');let f={dashboard:current.role==='manager'?managerHome:leaderHome,productUpload:productUploadPage,leaders:leadersPage,pickers:pickersPage,schedule:schedulePage,reports:reportsPage,inspection:inspectionPage,account:accountPage,backup:backupPage,performance:performancePage,activity:activityPage,notifications:notificationsPage};(f[page]||f.dashboard)()}
+function navItems(){return current.role==='manager'?[['dashboard','▦','Overview'],['productUpload','⇧','Upload Products'],['leaders','♙','Leaders'],['performance','▥','Employee Performance'],['notifications','♢','Notifications'+((db.notifications||[]).filter(n=>!n.read).length?' ('+(db.notifications||[]).filter(n=>!n.read).length+')':'')],['dailyPdfs','▤','Daily PDF Plan'],['pickers','☷','Pickers & Lines'],['schedule','▦','Weekly Schedule'],['reports','▤','All Reports'],['account','⚙','My Account'],['backup','⬇','Backup & Restore']]:[['dashboard','▦','My Dashboard'],['inspection','✓','Today Inspection'],['reports','▤','My Reports']]}
+function render(){if(current?.role==='super_admin'){superAdminPage();return}if(pruneExpiredNotifications())save();document.getElementById('navs').innerHTML=navItems().map(([id,ic,n])=>`<button class="nav ${page===id?'active':''}" onclick="go('${id}')">${ic} ${n}</button>`).join('');let f={dashboard:current.role==='manager'?managerHome:leaderHome,productUpload:productUploadPage,leaders:leadersPage,pickers:pickersPage,schedule:schedulePage,reports:reportsPage,dailyPdfs:dailyPlanPage,inspection:inspectionPage,account:accountPage,backup:backupPage,performance:performancePage,activity:activityPage,notifications:notificationsPage};(f[page]||f.dashboard)()}
 function go(p){if(activeSchedule)saveInspectionDraft();page=p;render()}
 function backupPage(){if(current?.role!=='manager'){go('dashboard');return}let size=new Blob([JSON.stringify(db)]).size;document.getElementById('view').innerHTML=`<div class="card"><h3>Backup & Restore</h3><p class="muted">Save a complete copy of the data currently stored in this browser before connecting Supabase.</p><div class="notice"><b>Important:</b> This backup includes manager/leader account details and reports with photos. Keep the downloaded file private. Do not send it to anyone.</div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="stat"><small>Current backup size</small><strong>${(size/1024).toFixed(1)} KB</strong></div><div class="stat"><small>Saved data</small><strong>${db.users.length+db.pickers.length+db.schedule.length+db.reports.length}</strong><small>Accounts, pickers, schedules & reports</small></div></div><div class="section"><button onclick="downloadBackup()">⬇ Download Full Backup</button></div><div class="section"><h3>Restore a Backup</h3><p class="muted">Choose a TeamGuard backup JSON file. Restoring replaces the data currently stored in this browser.</p><input id="backupFile" type="file" accept=".json,application/json" style="display:block;margin:12px 0"><button class="secondary" onclick="restoreBackup()">Restore Backup</button></div><p class="footer-note">Backup is downloaded to your device. It is not uploaded to Supabase automatically. Keep at least one safe copy before any migration.</p></div>`}
 function downloadBackup(){if(current?.role!=='manager')return alert('Only the manager can create a full backup.');try{let payload={app:'TeamGuard',formatVersion:1,exportedAt:new Date().toISOString(),data:db};let blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='TeamGuard-Backup-'+dateISO()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);alert('Backup downloaded. Keep the JSON file private and safe.')}catch(e){console.error(e);alert('Could not create backup. Please check available device storage.')}}
@@ -791,68 +793,7 @@ function editLeaderSchedule(id){if(current?.role!=='manager')return alert('Only 
 function saveLeaderSchedule(id){if(current?.role!=='manager')return alert('Only the manager can edit schedules.');let s=db.schedule.find(x=>String(x.id)===String(id));if(!s)return alert('Schedule not found.');let date=val('editScheduleDate'),shift=val('editScheduleShift'),pickerId=val('editSchedulePicker'),leaderId=val('editScheduleLeader');if(!date||!shift||!pickerId||!leaderId)return alert('Please complete all schedule fields.');if(db.schedule.some(x=>x.id!==s.id&&x.date===date&&x.pickerId===pickerId))return alert('This picker already has a schedule on this date.');let before={...s};s.date=date;s.shift=shift;s.pickerId=pickerId;s.leaderId=leaderId;try{let p=db.pickers.find(x=>x.id===pickerId),l=db.users.find(x=>x.id===leaderId);logActivity('Schedule Edited',(p?.name||'Picker')+' • '+date+' • '+shift+' Shift • Leader: '+(l?.name||'—'));save();let saved=JSON.parse(localStorage.getItem(KEY)||'{}');if(!saved.schedule?.some(x=>x.id===s.id&&x.date===date&&x.pickerId===pickerId&&x.leaderId===leaderId))throw new Error('Save verification failed');selectedLeaderId=leaderId;viewLeaderSchedules(leaderId);alert('Schedule updated successfully.')}catch(e){Object.assign(s,before);alert('Could not save schedule changes in this browser. Please check browser storage.');console.error(e)}}
 function pickersPage(){document.getElementById('view').innerHTML=`<div class="card"><h3>Add New Picker</h3><div class="grid2"><div class="field"><label>Picker Name</label><input id="pn" placeholder="Picker Name"></div><div class="field"><label>Line Number</label><input id="pl" placeholder="Example: A-01"></div><div class="field"><label>Shift</label><select id="ps"><option>Day</option><option>Night</option></select></div></div><button onclick="addPicker()">Add Picker</button></div><div class="card section"><div class="between"><h3>Picker List</h3><span class="pill">${db.pickers.length} pickers</span></div>${pickerTable()}</div>`}
 function addPicker(){let name=val('pn'),line=val('pl'),shift=val('ps');if(!name||!line)return alert('Enter the name and line number.');db.pickers.push({id:uid(),name,line,shift});save();render()}
-function pickerTable(){return db.pickers.length?`<div class="table-wrap"><table><thead><tr><th>Picker</th><th>Line</th><th>Shift</th><th>Excel File</th><th>Action</th></tr></thead><tbody>${db.pickers.map(p=>{const file=p.file||(Array.isArray(p.files)&&p.files[p.files.length-1]);return `<tr><td>${esc(p.name)}</td><td>${esc(p.line)}</td><td>${esc(p.shift)}</td><td>${file?`<button class="secondary small" type="button" onclick="openPickerFile('${esc(p.id)}','${esc(file.path)}')">↗ ${esc(file.name)}</button>`:'<span class="muted">No Excel file</span>'}</td><td><div class="actions"><input id="pickerFile_${esc(p.id)}" type="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="uploadPickerFiles('${esc(p.id)}',this)"><button class="secondary small" type="button" onclick="document.getElementById('pickerFile_${esc(p.id)}').click()">File Update</button><button class="danger small" type="button" onclick="delPicker('${esc(p.id)}')">Delete</button></div></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No pickers have been added.</div>'}
-async function uploadPickerFiles(id,input){
- if(current?.role!=='manager'||!current.workspaceId)return alert('Only the Manager can update picker files.');
- const picker=db.pickers.find(p=>String(p.id)===String(id)),file=input?.files?.[0];
- if(!picker||!file)return;
- const extension=(file.name.split('.').pop()||'').toLowerCase();
- const mimeByExtension={xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
- if(!Object.prototype.hasOwnProperty.call(mimeByExtension,extension)){input.value='';return alert('Choose an Excel workbook (.xls or .xlsx).');}
- if(file.type&&file.type!=='application/octet-stream'&&file.type!==mimeByExtension[extension]){input.value='';return alert('The selected file type does not match its Excel extension.');}
- if(!file.size||file.size>50*1024*1024){input.value='';return alert('Excel files must be between 1 byte and 50 MB.');}
- const signature=new Uint8Array(await file.slice(0,8).arrayBuffer());
- const validXlsx=extension==='xlsx'&&signature.length>=4&&signature[0]===0x50&&signature[1]===0x4b&&signature[2]===0x03&&signature[3]===0x04;
- const validXls=extension==='xls'&&signature.length>=8&&signature[0]===0xd0&&signature[1]===0xcf&&signature[2]===0x11&&signature[3]===0xe0&&signature[4]===0xa1&&signature[5]===0xb1&&signature[6]===0x1a&&signature[7]===0xe1;
- if(!validXlsx&&!validXls){input.value='';return alert('This file does not have a valid Excel file signature.');}
- const previousFile=picker.file||null,previousFiles=Array.isArray(picker.files)?picker.files.slice():[],oldActivity=(db.activity||[]).slice();
- let newPath='';
- try{
-  input.disabled=true;
-  const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120)||('picker.'+extension);
-  newPath=current.workspaceId+'/'+picker.id+'/'+uid()+'_'+safeName;
-  const {error:uploadError}=await sb.storage.from('teamguard-picker-files').upload(newPath,file,{upsert:false,cacheControl:'3600',contentType:mimeByExtension[extension]});
-  if(uploadError)throw uploadError;
-  picker.file={name:file.name,path:newPath,size:file.size,type:mimeByExtension[extension],uploadedAt:new Date().toISOString()};
-  delete picker.files;
-  logActivity('Picker Excel Updated',picker.name+' • '+picker.line+' • '+file.name);
-  await saveCloudOrThrow();
-  const oldPaths=[...previousFiles.map(f=>f?.path),previousFile?.path].filter((path,index,all)=>path&&path!==newPath&&all.indexOf(path)===index);
-  let cleanupError=null;
-  if(oldPaths.length){const {error}=await sb.storage.from('teamguard-picker-files').remove(oldPaths);cleanupError=error||null;}
-  alert(cleanupError?'Excel file updated for '+picker.name+', but an older file could not be removed: '+cleanupError.message:'Excel file updated for '+picker.name+'. The previous file was removed.');
- }catch(e){
-  picker.file=previousFile;
-  if(previousFiles.length)picker.files=previousFiles;else delete picker.files;
-  db.activity=oldActivity;
-  if(newPath)await sb.storage.from('teamguard-picker-files').remove([newPath]);
-  console.error('Picker Excel upload failed:',e);
-  alert('Excel file update failed: '+(e.message||'Please try again.'));
- }finally{input.disabled=false;input.value='';render();}
-}
-async function openPickerFile(id,path){
- if(current?.role!=='manager'||!current.workspaceId)return alert('Manager access required.');
- const picker=db.pickers.find(p=>String(p.id)===String(id));
- if(!picker||!([picker.file,...(Array.isArray(picker.files)?picker.files:[])].filter(Boolean).some(f=>f.path===path)))return alert('File not found for this picker.');
- const {data,error}=await sb.storage.from('teamguard-picker-files').createSignedUrl(path,300);
- if(error)return alert('Could not open file: '+error.message);
- window.open(data.signedUrl,'_blank','noopener');
-}
-async function deletePickerFile(id,path){
- if(current?.role!=='manager'||!current.workspaceId)return alert('Only the Manager can delete picker files.');
- const picker=db.pickers.find(p=>String(p.id)===String(id));if(!picker)return;
- const file=(picker.files||[]).find(f=>f.path===path);if(!file)return;
- if(!confirm('Delete "'+file.name+'" from '+picker.name+'?'))return;
- const before=picker.files.slice();
- picker.files=before.filter(f=>f.path!==path);
- try{
-  await saveCloudOrThrow();
-  const {error}=await sb.storage.from('teamguard-picker-files').remove([path]);
-  if(error)throw error;
-  logActivity('Picker File Deleted',picker.name+' • '+file.name);
-  await saveCloudOrThrow();render();
- }catch(e){picker.files=before;await saveCloudOrThrow().catch(()=>{});alert('Could not delete file: '+(e.message||'Please try again.'));}
-}
+function pickerTable(){return db.pickers.length?`<div class="table-wrap"><table><thead><tr><th>Picker</th><th>Line</th><th>Shift</th><th>Action</th></tr></thead><tbody>${db.pickers.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.line)}</td><td>${esc(p.shift)}</td><td><button class="danger small" type="button" onclick="delPicker('${esc(p.id)}')">Delete</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No pickers have been added.</div>'}
 async function delPicker(id){if(current?.role!=='manager')return alert('Only the Manager can delete pickers.');let item=db.pickers.find(p=>String(p.id)===String(id));if(!item)return;if(!confirm('Delete picker '+item.name+' from this workspace? This change will also be saved to Supabase.'))return;const before=db.pickers.slice(),oldActivity=db.activity.slice();db.pickers=db.pickers.filter(p=>String(p.id)!==String(id));logActivity('Picker Deleted',item.name+' • '+(item.line||''));try{localStorage.setItem(KEY,JSON.stringify(db));await saveCloudOrThrow();render();alert('Picker deleted from Supabase successfully.')}catch(e){db.pickers=before;db.activity=oldActivity;localStorage.setItem(KEY,JSON.stringify(db));render();console.error('Picker cloud delete failed:',e);alert('Picker was not deleted from Supabase: '+(e.message||'Please try again.'))}}
 function schedulePage(){document.getElementById('view').innerHTML=`<div class="card"><div class="between"><h3>Weekly Inspection Schedule</h3><span class="pill">7 days</span></div><div class="field"><label>Select Shift</label><select id="scheduleShift" onchange="scheduleShift=this.value;render()"><option ${scheduleShift==='Day'?'selected':''}>Day</option><option ${scheduleShift==='Night'?'selected':''}>Night</option></select></div><div class="notice">Select the picker, line, and responsible shift leader for each day. You can add multiple lines for the same day.</div><div class="field"><label>Date</label><input id="sd" type="date" value=""></div><div class="grid2"><div class="field"><label>Picker</label><select id="sp">${db.pickers.filter(p=>p.shift===scheduleShift).map(p=>`<option value="${p.id}">${esc(p.name)} — ${esc(p.line)}</option>`).join('')}</select></div><div class="field"><label>Shift Leader</label><select id="sl">${db.users.filter(u=>u.role==='leader'&&(u.shift===scheduleShift||u.shift==='Both')).map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></div></div><button onclick="addSchedule()">Add Schedule</button></div><div class="card section"><h3>This Week's Schedule</h3>${scheduleTable(scheduleShift)}</div>`}
 function addSchedule(){let date=val('sd'),pickerId=val('sp'),leaderId=val('sl');if(!date||!pickerId||!leaderId)return alert('Create a picker and a leader first, then complete all selections.');let shift=scheduleShift;if(db.schedule.some(s=>s.date===date&&s.pickerId===pickerId))return alert('A schedule already exists for this picker on this date.');let id=uid();db.schedule.push({id,date,shift,pickerId,leaderId});let p=db.pickers.find(x=>x.id===pickerId),l=db.users.find(x=>x.id===leaderId);logActivity('Schedule Created',(p?.name||'Picker')+' • '+date+' • '+shift+' Shift • Leader: '+(l?.name||'—'));save();render()}
@@ -1066,7 +1007,155 @@ function notificationsPage(){if(current.role!=='manager'){go('dashboard');return
 function markNotificationsRead(){(db.notifications||[]).forEach(n=>n.read=true);save();render()}
 function openNotificationReport(id){let n=(db.notifications||[]).find(x=>x.reportId===id);if(n)n.read=true;save();page='reports';reportDetails(id)}
 
+const MANAGER_DAILY_BUCKET='teamguard-manager-daily-files';
+let managerDailyPlanCache=null,managerDailyBusy=false;
+function managerDailyAisleKey(value){let s=String(value??'').trim(),m=s.match(/^(?:a\s*[-_ ]\s*|aisle\s*)0*(\d+)$/i);if(!m&&/^\d+$/.test(s))m=[null,s];if(m)return 'aisle '+String(Number(m[1])).padStart(3,'0');return s.toLowerCase().replace(/\s+/g,' ')}
+function managerDailyLineKey(value){let s=String(value??'').trim(),m=s.match(/^(?:line\s*#?\s*|pelican\s*item\s*#?\s*)0*(\d+)$/i);if(!m&&/^\d+$/.test(s))m=[null,s];return m?String(Number(m[1])):s.toLowerCase()}
+function buildManagerDailySchedule(lines,startDate){
+ if(!Array.isArray(lines)||!lines.length)throw new Error('Add at least one Picker line before creating the daily product plan.');
+ const maxItems=5,days=[],lastSeenDay=new Map(),seenPlan=new Set(),lineUses=lines.map(()=>0);
+ if(lines.length>30*maxItems)throw new Error('This 30-day schedule supports up to 150 Picker lines.');
+ for(let slot=0;slot<30*maxItems;slot++)lineUses[slot%lines.length]++;
+ lines.forEach((line,i)=>{if((line.products||[]).length<Math.ceil(lineUses[i]/30))throw new Error('Picker line '+line.lineName+' needs at least '+Math.ceil(lineUses[i]/30)+' different workbook products to fill its daily schedule.');});
+ for(let d=0;d<30;d++){
+  const date=new Date(startDate+'T00:00:00');date.setDate(date.getDate()+d);
+  const day={day:d+1,date:dateISO(date),items:[]},dayKeys=new Set();
+  for(let itemNo=0;itemNo<maxItems;itemNo++){
+   const slot=d*maxItems+itemNo,lineIndex=slot%lines.length,line=lines[lineIndex];
+   const pool=line.products||[];
+   const choose=predicate=>{for(let offset=0;offset<pool.length;offset++){const at=(line.cursor+offset)%pool.length,p=pool[at];if(!p||dayKeys.has(p.key)||!predicate(p))continue;line.cursor=(at+1)%pool.length;return p}return null};
+   let product=choose(p=>!seenPlan.has(p.key)&&lastSeenDay.get(p.key)!==d-1);
+   if(!product)product=choose(p=>lastSeenDay.get(p.key)!==d-1);
+   if(!product)product=choose(()=>true);
+   if(!product)throw new Error('Could not select five products for '+day.date+'. Check that each Picker line has enough different products.');
+   dayKeys.add(product.key);seenPlan.add(product.key);lastSeenDay.set(product.key,d);
+   day.items.push({...product,pickerId:line.pickerId,pickerName:line.pickerName,lineName:line.lineName,sourceLine:line.sourceLabel});
+  }
+  days.push(day);
+ }
+ return days;
+}
+function managerDailyPlanHtml(plan){
+ const pickers=Array.isArray(db.pickers)?db.pickers:[],days=Array.isArray(plan?.days)?plan.days:[];
+ const source=plan?'<div class="notice section"><b>Store:</b> '+esc(plan.store_name||'TeamGuard Store')+'<br><b>Current source:</b> '+esc(plan.source_name)+'<br><b>Uploaded:</b> '+esc(new Date(plan.updated_at||Date.now()).toLocaleString())+'<br><b>Schedule:</b> '+esc(plan.start_date)+' through '+esc(days[days.length-1]?.date||'')+' • '+days.length+' daily PDFs</div>':'<div class="notice section">Upload the store workbook to create a 30-day schedule. A new upload replaces the previous workbook and its PDFs after the new plan is saved.</div>';
+ const rows=days.map(d=>'<tr><td>Day '+String(d.day).padStart(2,'0')+'</td><td>'+esc(d.date)+'</td><td>'+Number(d.items?.length||0)+'</td><td>'+esc([...new Set((d.items||[]).map(x=>x.lineName))].join(', '))+'</td><td><button class="secondary small" type="button" onclick="openManagerDailyPdf('+Number(d.day)+')">Download PDF</button></td></tr>').join('');
+ return '<div class="card"><div class="between"><div><h3>Manager Daily PDF Plan</h3><p class="muted">Five products each day for 30 days, assigned across this store’s Picker lines. Products are rotated to avoid repeats until the available line products have been used.</p></div><span class="pill">'+pickers.length+' Picker lines</span></div>'+source+'<div class="grid2 section"><div class="field"><label>First schedule date</label><input id="managerDailyStartDate" type="date" value="'+esc(dateISO())+'"></div><div class="field"><label>Store Excel workbook</label><input id="managerDailyWorkbook" type="file" accept=".xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div></div><div class="row"><button id="managerDailyUploadBtn" type="button" onclick="uploadManagerDailyWorkbook()">Upload workbook & create 30 PDFs</button><span id="managerDailyMessage" class="muted" role="status"></span></div></div>'+(rows?'<div class="card section"><div class="between"><h3>Daily PDFs</h3><span class="pill">'+days.length+' files</span></div><div class="table-wrap"><table><thead><tr><th>Schedule day</th><th>Date</th><th>Items</th><th>Picker lines in this PDF</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>':'');
+}
+async function dailyPlanPage(){
+ if(current?.role!=='manager'||!current.workspaceId){go('dashboard');return}
+ const view=document.getElementById('view'),who=current;view.innerHTML='<div class="card"><h3>Manager Daily PDF Plan</h3><p class="muted">Loading this store’s private plan…</p></div>';
+ const {data,error}=await sb.from('teamguard_daily_product_plans').select('workspace_id,uploaded_by,source_name,source_path,store_name,start_date,days,updated_at').eq('workspace_id',who.workspaceId).maybeSingle();
+ if(current!==who||page!=='dailyPdfs')return;
+ if(error){managerDailyPlanCache=null;view.innerHTML='<div class="card"><h3>Manager Daily PDF Plan</h3><div class="notice">The private schedule storage is not ready. Apply the TeamGuard daily plan database migration, then reload this page. Details: '+esc(error.message)+'</div></div>';return}
+ managerDailyPlanCache=data||null;view.innerHTML=managerDailyPlanHtml(managerDailyPlanCache);
+}
+function managerDailyHeaderKey(headers,terms){return headers.find(h=>terms.some(t=>String(h).trim().toLowerCase()===t))||headers.find(h=>terms.some(t=>String(h).trim().toLowerCase().includes(t)))||''}
+function managerDailyResolveLines(rows,pickers){
+ const aisles=new Map(),pelican=new Map();
+ for(const p of rows){
+  const aisle=String(p.aisle||'').trim(),line=String(p.line||'').trim();
+  if(aisle){const k=managerDailyAisleKey(aisle);if(!aisles.has(k))aisles.set(k,[]);aisles.get(k).push(p)}
+  if(line){const k=managerDailyLineKey(line);if(!pelican.has(k))pelican.set(k,[]);pelican.get(k).push(p)}
+ }
+ return pickers.map(picker=>{
+  const label=String(picker.line||'').trim();
+  if(!label)throw new Error('Picker '+(picker.name||'')+' has no line assignment. Add its line in Pickers & Lines first.');
+  const aisleKey=managerDailyAisleKey(label),isAisleAlias=/^(?:a\s*[-_ ]\s*0*\d+|aisle\s*0*\d+)$/i.test(label),lineKey=managerDailyLineKey(label);
+  let matched=aisles.get(aisleKey),sourceLabel=matched?'Aisle / Zone: '+(matched[0]?.aisle||label):'';
+  if(!matched&&!isAisleAlias){matched=pelican.get(lineKey);if(matched)sourceLabel='Line # (Pelican item): '+lineKey;}
+  if(!matched||!matched.length)throw new Error('No workbook products match Picker line “'+label+'”. A-1 maps to Aisle 001; update the Picker line or upload a workbook containing that line.');
+  const products=[],keys=new Set();
+  for(const r of matched){const key=r.productKey;if(!key||keys.has(key))continue;keys.add(key);products.push({key,name:r.name,sku:r.sku,barcode:r.barcode,aisle:r.aisle,location:r.location})}
+  if(products.length<2)throw new Error('Picker line “'+label+'” has fewer than two different products in the workbook.');
+  return {pickerId:String(picker.id),pickerName:String(picker.name||'Picker'),lineName:label,sourceLabel,products,cursor:0};
+ });
+}
+function wrapManagerPdfText(ctx,text,maxWidth){
+ const words=String(text||'—').split(/\s+/),out=[];let line='';
+ for(const word of words){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>maxWidth){out.push(line);line=word}else line=next}
+ if(line)out.push(line);return out;
+}
+async function managerDailyPdfBlob(day,storeName){
+ if(!window.jspdf?.jsPDF)throw new Error('PDF generator library did not load. Reload the page and try again.');
+ await document.fonts?.ready;
+ const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});
+ for(let start=0;start<day.items.length;start+=5){
+  const canvas=document.createElement('canvas');canvas.width=1240;canvas.height=1754;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#17233b';ctx.font='700 40px Arial, sans-serif';ctx.fillText('TeamGuard • Daily Product List',72,86);
+  ctx.fillStyle='#475569';ctx.font='24px Arial, sans-serif';ctx.fillText(storeName||'TeamGuard Store',72,132);
+  ctx.font='700 27px Arial, sans-serif';ctx.fillStyle='#4f46e5';ctx.fillText('Day '+String(day.day).padStart(2,'0')+' • '+day.date,72,181);
+  ctx.strokeStyle='#dbe3f0';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(72,210);ctx.lineTo(1168,210);ctx.stroke();
+  const pageItems=day.items.slice(start,start+5);
+  for(let i=0;i<pageItems.length;i++){
+   const item=pageItems[i],top=238+i*290,number=start+i+1;
+   ctx.fillStyle='#f7f8fc';ctx.fillRect(72,top,1096,266);ctx.fillStyle='#4f46e5';ctx.fillRect(72,top,9,266);
+   ctx.fillStyle='#4f46e5';ctx.font='700 20px Arial, sans-serif';ctx.fillText('ITEM '+String(number).padStart(2,'0')+' • '+(item.pickerName||'Picker')+' • Line '+(item.lineName||'—'),100,top+38);
+   ctx.fillStyle='#111827';ctx.font='700 27px Arial, sans-serif';const lines=wrapManagerPdfText(ctx,item.name,1010).slice(0,2);lines.forEach((t,j)=>ctx.fillText(t,100,top+82+j*36));
+   const y=top+165,barcodeValue=String(item.barcode||item.sku||'').trim();ctx.fillStyle='#475569';ctx.font='20px Arial, sans-serif';ctx.fillText('SKU: '+(item.sku||'—'),100,y);ctx.fillText('Barcode: '+(item.barcode||('SKU '+(item.sku||'—'))),100,y+35);if(!barcodeValue||!window.JsBarcode)throw new Error('A scannable barcode could not be generated for '+(item.name||'this product')+'.');const barcodeCanvas=document.createElement('canvas');window.JsBarcode(barcodeCanvas,barcodeValue,{format:'CODE128',displayValue:false,margin:4,width:2,height:100});ctx.drawImage(barcodeCanvas,580,top+157,Math.min(500,Math.max(260,barcodeCanvas.width)),62);ctx.fillText('Aisle / Zone: '+(item.aisle||'—'),100,top+228);ctx.fillText(wrapManagerPdfText(ctx,'Location: '+(item.location||'—'),1000).slice(0,1)[0],100,top+256);ctx.strokeStyle='#e2e8f0';ctx.beginPath();ctx.moveTo(100,top+245);ctx.lineTo(1140,top+245);ctx.stroke();
+  }
+  ctx.fillStyle='#64748b';ctx.font='16px Arial, sans-serif';ctx.fillText('Generated for the Manager • '+new Date().toLocaleString()+' • Items '+(start+1)+'–'+Math.min(start+5,day.items.length),72,1715);
+  if(start>0)doc.addPage();
+  doc.addImage(canvas.toDataURL('image/png'),'PNG',0,0,595.28,841.89,undefined,'FAST');
+ }
+ return doc.output('blob');
+}
+async function uploadManagerDailyWorkbook(){
+ if(current?.role!=='manager'||!current.workspaceId)return alert('Only the Manager can generate this store’s daily PDFs.');
+ if(managerDailyBusy)return;
+ const input=document.getElementById('managerDailyWorkbook'),file=input?.files?.[0],date=val('managerDailyStartDate'),message=document.getElementById('managerDailyMessage'),button=document.getElementById('managerDailyUploadBtn');
+ if(!file)return alert('Choose an Excel workbook first.');
+ if(!(db.pickers||[]).length)return alert('Add the store Picker lines in Pickers & Lines first.');
+ if(!date)return alert('Choose the first schedule date.');
+ const ext=(file.name.split('.').pop()||'').toLowerCase(),mimes={xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+ if(!Object.prototype.hasOwnProperty.call(mimes,ext)){input.value='';return alert('Choose an Excel workbook (.xls or .xlsx).')}
+ if(file.type&&file.type!=='application/octet-stream'&&file.type!==mimes[ext]){input.value='';return alert('The selected file type does not match its Excel extension.')}
+ if(!file.size||file.size>50*1024*1024){input.value='';return alert('Excel files must be between 1 byte and 50 MB.')}
+ const sig=new Uint8Array(await file.slice(0,8).arrayBuffer()),validXlsx=ext==='xlsx'&&sig[0]===0x50&&sig[1]===0x4b&&sig[2]===0x03&&sig[3]===0x04,validXls=ext==='xls'&&sig[0]===0xd0&&sig[1]===0xcf&&sig[2]===0x11&&sig[3]===0xe0&&sig[4]===0xa1&&sig[5]===0xb1&&sig[6]===0x1a&&sig[7]===0xe1;
+ if(!validXlsx&&!validXls){input.value='';return alert('This file does not have a valid Excel file signature.')}
+ managerDailyBusy=true;if(button)button.disabled=true;if(message)message.textContent='Reading workbook…';
+ const newPaths=[];let saved=false;
+ try{
+  if(!window.XLSX)throw new Error('Excel workbook reader did not load. Reload the page and try again.');
+  const bytes=await file.arrayBuffer(),book=window.XLSX.read(bytes,{type:'array',cellDates:false}),sheetName=book.SheetNames.find(n=>String(n).trim().toLowerCase()==='daily plan')||book.SheetNames[0];
+  if(!sheetName)throw new Error('No worksheet was found in the workbook.');
+  const raw=window.XLSX.utils.sheet_to_json(book.Sheets[sheetName],{defval:'',raw:false});if(!raw.length)throw new Error('The selected worksheet has no product rows.');
+  const headers=Object.keys(raw[0]),storeCol=managerDailyHeaderKey(headers,['store']),aisleCol=managerDailyHeaderKey(headers,['aisle / zone','aisle','zone']),lineCol=managerDailyHeaderKey(headers,['line # (pelican item)','line #','pelican item']),skuCol=managerDailyHeaderKey(headers,['sku']),barcodeCol=managerDailyHeaderKey(headers,['barcode']),nameCol=managerDailyHeaderKey(headers,['product name','name']),locationCol=managerDailyHeaderKey(headers,['location(s)','location']),dayCol=managerDailyHeaderKey(headers,['day']);
+  if(!aisleCol||!nameCol||(!skuCol&&!barcodeCol))throw new Error('Expected columns: Aisle / Zone, Product Name, and SKU or Barcode.');
+  const sourceStores=storeCol?[...new Set(raw.map(r=>String(r[storeCol]||'').trim()).filter(Boolean))]:[];if(sourceStores.length>1)throw new Error('Upload one store workbook at a time. This file contains more than one Store value.');if(storeCol&&!sourceStores.length)throw new Error('The Store column does not identify a store.');const sourceStore=sourceStores[0]||'TeamGuard Store';
+  const parsed=raw.map((r,i)=>{const aisle=String(r[aisleCol]||'').trim(),name=String(r[nameCol]||'').trim(),sku=String(r[skuCol]||'').trim(),barcode=String(r[barcodeCol]||'').trim(),line=String(r[lineCol]||'').trim(),location=String(r[locationCol]||'').trim();if(!name||(!sku&&!barcode))return null;const validSku=sku&&!/^not in mdf$/i.test(sku);return {aisle,line,name,sku,barcode,location,sourceDay:Number(r[dayCol]||0),row:i,productKey:validSku?'sku:'+sku.toLowerCase():barcode?'barcode:'+barcode.toLowerCase():'name:'+name.toLowerCase()+'|'+aisle.toLowerCase()+'|'+location.toLowerCase()}}).filter(Boolean);
+  if(parsed.length<5)throw new Error('The workbook has fewer than five valid products.');
+  const pickerLines=managerDailyResolveLines(parsed,db.pickers||[]),days=buildManagerDailySchedule(pickerLines,date),oldPlan=managerDailyPlanCache,planId=uid(),root=current.workspaceId+'/'+current.id+'/daily-plans/'+planId,safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120)||('source.'+ext),sourcePath=root+'/source_'+safeName;
+  if(message)message.textContent='Uploading workbook…';
+  const {error:sourceError}=await sb.storage.from(MANAGER_DAILY_BUCKET).upload(sourcePath,file,{upsert:false,cacheControl:'3600',contentType:mimes[ext]});if(sourceError)throw sourceError;newPaths.push(sourcePath);
+  const pdfRows=[];
+  for(let start=0;start<days.length;start+=5){
+   if(message)message.textContent='Creating daily PDFs '+(start+1)+'–'+Math.min(start+5,days.length)+' of '+days.length+'…';
+   const group=await Promise.allSettled(days.slice(start,start+5).map(async day=>{
+    const blob=await managerDailyPdfBlob(day,sourceStore),path=root+'/day_'+String(day.day).padStart(2,'0')+'_'+day.date+'.pdf';
+    const {error}=await sb.storage.from(MANAGER_DAILY_BUCKET).upload(path,blob,{upsert:false,cacheControl:'3600',contentType:'application/pdf'});if(error)throw error;newPaths.push(path);return {day:day.day,date:day.date,pdfPath:path,items:day.items.length,lines:[...new Set(day.items.map(x=>x.lineName))]};
+   }));
+   const failed=group.find(result=>result.status==='rejected');if(failed)throw failed.reason;pdfRows.push(...group.map(result=>result.value));
+  }
+  if(message)message.textContent='Saving this Manager’s 30-day plan…';
+  const stamp=new Date().toISOString(),record={workspace_id:current.workspaceId,uploaded_by:current.id,source_name:file.name,source_path:sourcePath,store_name:sourceStore,start_date:date,days:pdfRows,updated_at:stamp};
+  const {error:saveError}=await sb.from('teamguard_daily_product_plans').upsert(record,{onConflict:'workspace_id'});if(saveError)throw saveError;saved=true;managerDailyPlanCache={...record};
+  const oldPaths=[oldPlan?.source_path,...(oldPlan?.days||[]).map(x=>x.pdfPath)].filter((p,i,a)=>p&&a.indexOf(p)===i&&!newPaths.includes(p));
+  let cleanupMessage='The previous source workbook and PDFs were replaced.';
+  if(oldPaths.length){const {error:cleanupError}=await sb.storage.from(MANAGER_DAILY_BUCKET).remove(oldPaths);if(cleanupError){cleanupMessage='The new plan is saved, but a previous file could not be removed: '+cleanupError.message;alert(cleanupMessage)}}
+  if(message)message.textContent='Created 30 PDFs • '+cleanupMessage;input.value='';await dailyPlanPage();
+ }catch(e){
+  if(!saved&&newPaths.length){const {error:cleanupError}=await sb.storage.from(MANAGER_DAILY_BUCKET).remove(newPaths);if(cleanupError)console.error('Could not remove incomplete daily plan files:',cleanupError)}
+  if(message)message.textContent='';console.error('Daily product plan failed:',e);alert('Could not create the daily plan: '+(e.message||'Please try again.'));
+ }finally{managerDailyBusy=false;if(button)button.disabled=false;if(input)input.value=''}
+}
+async function openManagerDailyPdf(dayNumber){
+ if(current?.role!=='manager'||!current.workspaceId)return alert('Manager access required.');
+ const day=(managerDailyPlanCache?.days||[]).find(x=>Number(x.day)===Number(dayNumber));if(!day?.pdfPath)return alert('PDF not found for this day.');
+ const {data,error}=await sb.storage.from(MANAGER_DAILY_BUCKET).createSignedUrl(day.pdfPath,300);if(error)return alert('Could not open PDF: '+error.message);window.open(data.signedUrl,'_blank','noopener');
+}
 function val(id){return document.getElementById(id)?.value?.trim()||''}
 </script>
 </body>
 </html>
+
