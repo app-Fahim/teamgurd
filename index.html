@@ -1048,7 +1048,7 @@ function managerDailyPlanHtml(plan){
 function downloadManagerDailyDemoWorkbook(){
  if(current?.role!=='manager')return alert('Manager access required.');
  if(typeof XLSX==='undefined')return alert('Excel tools are still loading. Please try again in a moment.');
- const pickers=Array.isArray(db.pickers)?db.pickers:[];if(!pickers.length)return alert('Add this store’s Picker lines in Pickers & Lines first, then download the matching demo workbook.');
+ const pickers=Array.isArray(db.pickers)?db.pickers:[];if(!pickers.length||pickers.some(p=>!String(p.line||'').trim()))return alert('Complete every Picker line assignment first, then download the matching demo workbook.');
  const rows=[['Store','Aisle / Zone','Product Name','Barcode','SKU','Location']],storeIndex=String(current.workspaceId||'').replace(/\\D/g,'').slice(-3).padStart(3,'0'),productsPerPicker=Math.ceil(1500/pickers.length)+1;
  pickers.forEach((picker,lineIndex)=>{
   const label=String(picker.line||'').trim();if(!label)return;
