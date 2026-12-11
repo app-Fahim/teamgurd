@@ -1011,6 +1011,8 @@ const MANAGER_DAILY_BUCKET='teamguard-manager-daily-files';
 let managerDailyPlanCache=null,managerDailyBusy=false;
 function managerDailyAisleKey(value){let s=String(value??'').trim(),m=s.match(/^(?:a\s*[-_ ]\s*|aisle\s*)0*(\d+)$/i);if(!m&&/^\d+$/.test(s))m=[null,s];if(m)return 'aisle '+String(Number(m[1])).padStart(3,'0');return s.toLowerCase().replace(/\s+/g,' ')}
 function managerDailyLineKey(value){let s=String(value??'').trim(),m=s.match(/^(?:line\s*#?\s*|pelican\s*item\s*#?\s*)0*(\d+)$/i);if(!m&&/^\d+$/.test(s))m=[null,s];return m?String(Number(m[1])):s.toLowerCase()}
+function managerDailyNormalizeWords(value){return String(value??'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ')}
+function managerDailyAisleRange(value){const m=String(value??'').trim().match(/^(?:aisle|a)\s*[-_ ]*0*(\d+)\s*[-–]\s*(?:(?:aisle|a)\s*[-_ ]*)?0*(\d+)$/i);if(!m)return null;const first=Number(m[1]),last=Number(m[2]);if(!first||last<first||last-first>100)return null;return Array.from({length:last-first+1},(_,i)=>'aisle '+String(first+i).padStart(3,'0'))}
 function buildManagerDailySchedule(lines,startDate){
  if(!Array.isArray(lines)||!lines.length)throw new Error('Add at least one Picker line before creating the daily product plan.');
  const maxItems=50,days=[],lastSeenDay=new Map(),seenPlan=new Set(),lineUses=lines.map(()=>0);
@@ -1051,18 +1053,20 @@ async function dailyPlanPage(){
 }
 function managerDailyHeaderKey(headers,terms){return headers.find(h=>terms.some(t=>String(h).trim().toLowerCase()===t))||headers.find(h=>terms.some(t=>String(h).trim().toLowerCase().includes(t)))||''}
 function managerDailyResolveLines(rows,pickers){
- const aisles=new Map(),pelican=new Map();
+ const aisles=new Map(),zones=new Map(),pelican=new Map();
  for(const p of rows){
   const aisle=String(p.aisle||'').trim(),line=String(p.line||'').trim();
-  if(aisle){const k=managerDailyAisleKey(aisle);if(!aisles.has(k))aisles.set(k,[]);aisles.get(k).push(p)}
+  if(aisle){const k=managerDailyAisleKey(aisle),z=managerDailyNormalizeWords(aisle);if(!aisles.has(k))aisles.set(k,[]);aisles.get(k).push(p);if(!zones.has(z))zones.set(z,[]);zones.get(z).push(p)}
   if(line){const k=managerDailyLineKey(line);if(!pelican.has(k))pelican.set(k,[]);pelican.get(k).push(p)}
  }
  return pickers.map(picker=>{
   const label=String(picker.line||'').trim();
   if(!label)throw new Error('Picker '+(picker.name||'')+' has no line assignment. Add its line in Pickers & Lines first.');
-  const aisleKey=managerDailyAisleKey(label),isAisleAlias=/^(?:a\s*[-_ ]\s*0*\d+|aisle\s*0*\d+)$/i.test(label),lineKey=managerDailyLineKey(label);
-  let matched=aisles.get(aisleKey),sourceLabel=matched?'Aisle / Zone: '+(matched[0]?.aisle||label):'';
-  if(!matched&&!isAisleAlias){matched=pelican.get(lineKey);if(matched)sourceLabel='Line # (Pelican item): '+lineKey;}
+  const aisleKey=managerDailyAisleKey(label),isAisleAlias=/^(?:a\s*[-_ ]\s*0*\d+|aisle\s*0*\d+)$/i.test(label),lineKey=managerDailyLineKey(label),range=managerDailyAisleRange(label);
+  let matched=range?range.flatMap(k=>aisles.get(k)||[]):aisles.get(aisleKey),sourceLabel=matched?'Aisle / Zone: '+[...new Set(matched.map(r=>r.aisle))].join(', '):'';
+  if(!matched&&!range&&!isAisleAlias){matched=pelican.get(lineKey);if(matched)sourceLabel='Line # (Pelican item): '+lineKey;}
+  if(!matched){const parts=label.split(/\s*(?:&|\band\b|,|\/)\s*/i).map(managerDailyNormalizeWords).filter(Boolean),zoneMatches=parts.map(part=>zones.get(part)).filter(Boolean);if(zoneMatches.length){matched=[...new Map(zoneMatches.flat().map(r=>[r.productKey,r])).values()];sourceLabel='Aisle / Zone: '+[...new Set(matched.map(r=>r.aisle))].join(', ');}}
+  if(!matched){const normalized=managerDailyNormalizeWords(label),patterns=[];if(/\bchips?\b/.test(normalized))patterns.push(/\bchips?\b/i);if(/\bfresh\b/.test(normalized))patterns.push(/\bfresh\b/i);if(/\bclean(?:ing|er|ers|ser|sers)?\b/.test(normalized))patterns.push(/\b(?:clean(?:ing|er|ers|ser|sers)?|detergent\w*|bleach|disinfect\w*|laundry|dishwash\w*)\b/i);if(patterns.length){matched=rows.filter(r=>patterns.some(re=>re.test(String(r.name||'')+' '+String(r.location||''))));if(matched.length)sourceLabel='Product category: '+[/\bfresh\b/.test(normalized)?'Fresh':'',/\bclean(?:ing|er|ers|ser|sers)?\b/.test(normalized)?'Cleaning':'',/\bchips?\b/.test(normalized)?'Chips':''].filter(Boolean).join(' / ');}}
   if(!matched||!matched.length)throw new Error('No workbook products match Picker line “'+label+'”. A-1 maps to Aisle 001; update the Picker line or upload a workbook containing that line.');
   const products=[],keys=new Set();
   for(const r of matched){const key=r.productKey;if(!key||keys.has(key))continue;keys.add(key);products.push({key,name:r.name,sku:r.sku,barcode:r.barcode,aisle:r.aisle,location:r.location})}
