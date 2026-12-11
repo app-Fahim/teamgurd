@@ -791,38 +791,49 @@ function editLeaderSchedule(id){if(current?.role!=='manager')return alert('Only 
 function saveLeaderSchedule(id){if(current?.role!=='manager')return alert('Only the manager can edit schedules.');let s=db.schedule.find(x=>String(x.id)===String(id));if(!s)return alert('Schedule not found.');let date=val('editScheduleDate'),shift=val('editScheduleShift'),pickerId=val('editSchedulePicker'),leaderId=val('editScheduleLeader');if(!date||!shift||!pickerId||!leaderId)return alert('Please complete all schedule fields.');if(db.schedule.some(x=>x.id!==s.id&&x.date===date&&x.pickerId===pickerId))return alert('This picker already has a schedule on this date.');let before={...s};s.date=date;s.shift=shift;s.pickerId=pickerId;s.leaderId=leaderId;try{let p=db.pickers.find(x=>x.id===pickerId),l=db.users.find(x=>x.id===leaderId);logActivity('Schedule Edited',(p?.name||'Picker')+' • '+date+' • '+shift+' Shift • Leader: '+(l?.name||'—'));save();let saved=JSON.parse(localStorage.getItem(KEY)||'{}');if(!saved.schedule?.some(x=>x.id===s.id&&x.date===date&&x.pickerId===pickerId&&x.leaderId===leaderId))throw new Error('Save verification failed');selectedLeaderId=leaderId;viewLeaderSchedules(leaderId);alert('Schedule updated successfully.')}catch(e){Object.assign(s,before);alert('Could not save schedule changes in this browser. Please check browser storage.');console.error(e)}}
 function pickersPage(){document.getElementById('view').innerHTML=`<div class="card"><h3>Add New Picker</h3><div class="grid2"><div class="field"><label>Picker Name</label><input id="pn" placeholder="Picker Name"></div><div class="field"><label>Line Number</label><input id="pl" placeholder="Example: A-01"></div><div class="field"><label>Shift</label><select id="ps"><option>Day</option><option>Night</option></select></div></div><button onclick="addPicker()">Add Picker</button></div><div class="card section"><div class="between"><h3>Picker List</h3><span class="pill">${db.pickers.length} pickers</span></div>${pickerTable()}</div>`}
 function addPicker(){let name=val('pn'),line=val('pl'),shift=val('ps');if(!name||!line)return alert('Enter the name and line number.');db.pickers.push({id:uid(),name,line,shift});save();render()}
-function pickerTable(){return db.pickers.length?`<div class="table-wrap"><table><thead><tr><th>Picker</th><th>Line</th><th>Shift</th><th>Files</th><th>Action</th></tr></thead><tbody>${db.pickers.map(p=>{const files=Array.isArray(p.files)?p.files:[];return `<tr><td>${esc(p.name)}</td><td>${esc(p.line)}</td><td>${esc(p.shift)}</td><td>${files.length?`<div style="display:grid;gap:5px">${files.map(f=>`<div class="row" style="gap:5px"><button class="secondary small" type="button" onclick="openPickerFile('${esc(p.id)}','${esc(f.path)}')">↗ ${esc(f.name)}</button><button class="danger small" type="button" onclick="deletePickerFile('${esc(p.id)}','${esc(f.path)}')">×</button></div>`).join('')}</div>`:'<span class="muted">No files</span>'}</td><td><div class="actions"><input id="pickerFiles_${esc(p.id)}" type="file" multiple style="display:none" onchange="uploadPickerFiles('${esc(p.id)}',this)"><button class="secondary small" type="button" onclick="document.getElementById('pickerFiles_${esc(p.id)}').click()">File Update</button><button class="danger small" type="button" onclick="delPicker('${esc(p.id)}')">Delete</button></div></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No pickers have been added.</div>'}
+function pickerTable(){return db.pickers.length?`<div class="table-wrap"><table><thead><tr><th>Picker</th><th>Line</th><th>Shift</th><th>Excel File</th><th>Action</th></tr></thead><tbody>${db.pickers.map(p=>{const file=p.file||(Array.isArray(p.files)&&p.files[p.files.length-1]);return `<tr><td>${esc(p.name)}</td><td>${esc(p.line)}</td><td>${esc(p.shift)}</td><td>${file?`<button class="secondary small" type="button" onclick="openPickerFile('${esc(p.id)}','${esc(file.path)}')">↗ ${esc(file.name)}</button>`:'<span class="muted">No Excel file</span>'}</td><td><div class="actions"><input id="pickerFile_${esc(p.id)}" type="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="uploadPickerFiles('${esc(p.id)}',this)"><button class="secondary small" type="button" onclick="document.getElementById('pickerFile_${esc(p.id)}').click()">File Update</button><button class="danger small" type="button" onclick="delPicker('${esc(p.id)}')">Delete</button></div></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No pickers have been added.</div>'}
 async function uploadPickerFiles(id,input){
  if(current?.role!=='manager'||!current.workspaceId)return alert('Only the Manager can update picker files.');
- const picker=db.pickers.find(p=>String(p.id)===String(id)),files=Array.from(input?.files||[]);
- if(!picker||!files.length)return;
- const oversized=files.find(f=>f.size>50*1024*1024);
- if(oversized){input.value='';return alert('Each file must be 50 MB or smaller.');}
- const uploaded=[],before=Array.isArray(picker.files)?picker.files.slice():[],oldActivity=(db.activity||[]).slice();
+ const picker=db.pickers.find(p=>String(p.id)===String(id)),file=input?.files?.[0];
+ if(!picker||!file)return;
+ const extension=(file.name.split('.').pop()||'').toLowerCase();
+ const mimeByExtension={xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+ if(!Object.prototype.hasOwnProperty.call(mimeByExtension,extension)){input.value='';return alert('Choose an Excel workbook (.xls or .xlsx).');}
+ if(file.type&&file.type!=='application/octet-stream'&&file.type!==mimeByExtension[extension]){input.value='';return alert('The selected file type does not match its Excel extension.');}
+ if(!file.size||file.size>50*1024*1024){input.value='';return alert('Excel files must be between 1 byte and 50 MB.');}
+ const signature=new Uint8Array(await file.slice(0,8).arrayBuffer());
+ const validXlsx=extension==='xlsx'&&signature.length>=4&&signature[0]===0x50&&signature[1]===0x4b&&signature[2]===0x03&&signature[3]===0x04;
+ const validXls=extension==='xls'&&signature.length>=8&&signature[0]===0xd0&&signature[1]===0xcf&&signature[2]===0x11&&signature[3]===0xe0&&signature[4]===0xa1&&signature[5]===0xb1&&signature[6]===0x1a&&signature[7]===0xe1;
+ if(!validXlsx&&!validXls){input.value='';return alert('This file does not have a valid Excel file signature.');}
+ const previousFile=picker.file||null,previousFiles=Array.isArray(picker.files)?picker.files.slice():[],oldActivity=(db.activity||[]).slice();
+ let newPath='';
  try{
   input.disabled=true;
-  for(const file of files){
-   const cleanName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120)||'file';
-   const path=current.workspaceId+'/'+picker.id+'/'+uid()+'_'+cleanName;
-   const {error}=await sb.storage.from('teamguard-picker-files').upload(path,file,{upsert:false,cacheControl:'3600'});
-   if(error)throw error;
-   uploaded.push({name:file.name,path,size:file.size,type:file.type||'application/octet-stream',uploadedAt:new Date().toISOString()});
-  }
-  picker.files=[...before,...uploaded];
-  logActivity('Picker Files Updated',picker.name+' • '+picker.line+' • '+uploaded.length+' file(s)');
+  const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120)||('picker.'+extension);
+  newPath=current.workspaceId+'/'+picker.id+'/'+uid()+'_'+safeName;
+  const {error:uploadError}=await sb.storage.from('teamguard-picker-files').upload(newPath,file,{upsert:false,cacheControl:'3600',contentType:mimeByExtension[extension]});
+  if(uploadError)throw uploadError;
+  picker.file={name:file.name,path:newPath,size:file.size,type:mimeByExtension[extension],uploadedAt:new Date().toISOString()};
+  delete picker.files;
+  logActivity('Picker Excel Updated',picker.name+' • '+picker.line+' • '+file.name);
   await saveCloudOrThrow();
-  alert(uploaded.length+' file(s) uploaded and saved for '+picker.name+'.');
+  const oldPaths=[...previousFiles.map(f=>f?.path),previousFile?.path].filter((path,index,all)=>path&&path!==newPath&&all.indexOf(path)===index);
+  let cleanupError=null;
+  if(oldPaths.length){const {error}=await sb.storage.from('teamguard-picker-files').remove(oldPaths);cleanupError=error||null;}
+  alert(cleanupError?'Excel file updated for '+picker.name+', but an older file could not be removed: '+cleanupError.message:'Excel file updated for '+picker.name+'. The previous file was removed.');
  }catch(e){
-  picker.files=before;db.activity=oldActivity;
-  if(uploaded.length)await sb.storage.from('teamguard-picker-files').remove(uploaded.map(f=>f.path));
-  console.error('Picker file upload failed:',e);
-  alert('File upload failed: '+(e.message||'Please try again.'));
+  picker.file=previousFile;
+  if(previousFiles.length)picker.files=previousFiles;else delete picker.files;
+  db.activity=oldActivity;
+  if(newPath)await sb.storage.from('teamguard-picker-files').remove([newPath]);
+  console.error('Picker Excel upload failed:',e);
+  alert('Excel file update failed: '+(e.message||'Please try again.'));
  }finally{input.disabled=false;input.value='';render();}
 }
 async function openPickerFile(id,path){
  if(current?.role!=='manager'||!current.workspaceId)return alert('Manager access required.');
  const picker=db.pickers.find(p=>String(p.id)===String(id));
- if(!picker||!Array.isArray(picker.files)||!picker.files.some(f=>f.path===path))return alert('File not found for this picker.');
+ if(!picker||!([picker.file,...(Array.isArray(picker.files)?picker.files:[])].filter(Boolean).some(f=>f.path===path)))return alert('File not found for this picker.');
  const {data,error}=await sb.storage.from('teamguard-picker-files').createSignedUrl(path,300);
  if(error)return alert('Could not open file: '+error.message);
  window.open(data.signedUrl,'_blank','noopener');
