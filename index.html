@@ -1156,7 +1156,8 @@ async function uploadManagerDailyWorkbook(){
 async function openManagerDailyPdf(dayNumber){
  if(current?.role!=='manager'||!current.workspaceId)return alert('Manager access required.');
  const day=(managerDailyPlanCache?.days||[]).find(x=>Number(x.day)===Number(dayNumber));if(!day?.pdfPath)return alert('PDF not found for this day.');
- const {data,error}=await sb.storage.from(MANAGER_DAILY_BUCKET).createSignedUrl(day.pdfPath,300);if(error)return alert('Could not open PDF: '+error.message);window.open(data.signedUrl,'_blank','noopener');
+ const popup=window.open('about:blank','_blank');if(!popup)return alert('Please allow pop-ups for this site to open the daily PDF.');
+ const {data,error}=await sb.storage.from(MANAGER_DAILY_BUCKET).createSignedUrl(day.pdfPath,300);if(error){popup.close();return alert('Could not open PDF: '+error.message)}popup.location.href=data.signedUrl;
 }
 function val(id){return document.getElementById(id)?.value?.trim()||''}
 </script>
