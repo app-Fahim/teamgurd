@@ -1049,10 +1049,10 @@ function downloadManagerDailyDemoWorkbook(){
  if(current?.role!=='manager')return alert('Manager access required.');
  if(typeof XLSX==='undefined')return alert('Excel tools are still loading. Please try again in a moment.');
  const pickers=Array.isArray(db.pickers)?db.pickers:[];if(!pickers.length||pickers.some(p=>!String(p.line||'').trim()))return alert('Complete every Picker line assignment first, then download the matching demo workbook.');
- const rows=[['Store','Aisle / Zone','Product Name','Barcode','SKU','Location']],storeIndex=String(current.workspaceId||'').replace(/\\D/g,'').slice(-3).padStart(3,'0'),productsPerPicker=Math.ceil(1500/pickers.length)+1;
+ const rows=[['Store','Aisle / Zone','Product Name','Barcode','SKU','Location']],storeIndex=String(current.workspaceId||'').replace(/\D/g,'').slice(-3).padStart(3,'0'),productsPerPicker=Math.ceil(1500/pickers.length)+1;
  pickers.forEach((picker,lineIndex)=>{
   const label=String(picker.line||'').trim();if(!label)return;
-  const range=managerDailyAisleRange(label),aisleKey=managerDailyAisleKey(label),aisles=range?range.map(k=>'Aisle '+k.replace(/^aisle\\s+/i,'')):aisleKey.startsWith('aisle ')?['Aisle '+aisleKey.replace(/^aisle\\s+/i,'')]:[label];
+  const range=managerDailyAisleRange(label),aisleKey=managerDailyAisleKey(label),aisles=range?range.map(k=>'Aisle '+k.replace(/^aisle\s+/i,'')):aisleKey.startsWith('aisle ')?['Aisle '+aisleKey.replace(/^aisle\s+/i,'')]:[label];
   for(let i=0;i<productsPerPicker;i++){
    const n=rows.length,barcode=String(2900000000000+n).padStart(13,'0'),sku='DEMO-'+storeIndex+'-'+String(lineIndex+1).padStart(3,'0')+'-'+String(i+1).padStart(4,'0'),aisle=aisles[i%aisles.length];
    rows.push(['DEMO STORE',aisle,'DEMO ONLY - '+label+' Product '+String(i+1).padStart(4,'0'),barcode,sku,'DEMO-'+String(lineIndex+1).padStart(3,'0')+'-'+String(i+1).padStart(4,'0')]);
