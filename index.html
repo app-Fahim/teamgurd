@@ -476,7 +476,20 @@ async function editSuperAdminStore(workspaceId,oldStoreName,oldManagerName,oldUs
   if(data?.error)throw new Error(data.error);
   alert('Store and Manager details updated in Cloud.');
   await loadSuperAdminStores();
- }catch(e){alert(e.message||'Could not update Store / Manager.')}
+ }catch(e){
+  console.error('Store / Manager update failed:',e);
+  let detail=e?.message||'Could not update Store / Manager.';
+  try{
+   if(e?.context){
+    const responseText=await e.context.clone().text();
+    if(responseText){
+     try{const payload=JSON.parse(responseText);detail=payload.error||payload.message||responseText}
+     catch{detail=responseText}
+    }
+   }
+  }catch(readError){console.warn('Could not read Edge Function error response:',readError)}
+  alert('Store / Manager update failed: '+detail);
+ }
 }
 function superAdminPage(){
  document.getElementById('navs').innerHTML='<button class="nav active" type="button" onclick="superAdminPage()">▦ Store Management</button><button class="nav" type="button" onclick="superAdminAccountPage()">⚙ My Account</button>';
