@@ -151,7 +151,7 @@ Deno.serve(async (req: Request) => {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(workspaceId)) {
         return json(400, { error: "A valid Store ID is required." });
       }
-      if (!storeName || storeName.length > 120 || !managerName || managerName.length > 120 || !managerUsername || managerUsername.length > 60) {
+      if (!storeName || storeName.length > 120 || managerName.length > 120 || !managerUsername || managerUsername.length > 60) {
         return json(400, { error: "Store name, Manager name and username are required and must be within the allowed length." });
       }
       if (managerPassword && managerPassword.length < 8) {
@@ -165,7 +165,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: manager, error: managerLookupError } = await admin
         .from("teamguard_members")
-        .select("user_id,username")
+        .select("user_id,username,full_name")
         .eq("workspace_id", workspaceId)
         .eq("role", "manager")
         .maybeSingle();
@@ -185,19 +185,29 @@ Deno.serve(async (req: Request) => {
       const { data: authUserData, error: authUserError } = await admin.auth.admin.getUserById(manager.user_id);
       if (authUserError || !authUserData?.user) throw authUserError || new Error("Manager Auth account was not found.");
 
+      // A blank Manager name means keep the existing name; it must not block
+      // an otherwise valid Store, username, or password update.
+      const memberChanges: Record<string, string> = { username: managerUsername };
+      if (managerName) memberChanges.full_name = managerName;
       const { error: memberUpdateError } = await admin.from("teamguard_members")
-        .update({ full_name: managerName, username: managerUsername })
+        .update(memberChanges)
         .eq("workspace_id", workspaceId)
         .eq("user_id", manager.user_id)
         .eq("role", "manager");
       if (memberUpdateError) throw memberUpdateError;
 
-      const authUpdate: { user_metadata: Record<string, unknown>; password?: string } = {
-        user_metadata: { ...(authUserData.user.user_metadata || {}), full_name: managerName },
-      };
+      const authUpdate: { user_metadata?: Record<string, unknown>; password?: string } = {};
+      if (managerName) {
+        authUpdate.user_metadata = {
+          ...(authUserData.user.user_metadata || {}),
+          full_name: managerName,
+        };
+      }
       if (managerPassword) authUpdate.password = managerPassword;
-      const { error: authUpdateError } = await admin.auth.admin.updateUserById(manager.user_id, authUpdate);
-      if (authUpdateError) throw authUpdateError;
+      if (Object.keys(authUpdate).length) {
+        const { error: authUpdateError } = await admin.auth.admin.updateUserById(manager.user_id, authUpdate);
+        if (authUpdateError) throw authUpdateError;
+      }
 
       const { error: storeUpdateError } = await admin.from("teamguard_workspaces")
         .update({ name: storeName }).eq("id", workspaceId);
@@ -206,7 +216,7 @@ Deno.serve(async (req: Request) => {
       return json(200, {
         success: true,
         store: { id: workspaceId, name: storeName },
-        manager: { user_id: manager.user_id, name: managerName, username: managerUsername },
+        manager: { user_id: manager.user_id, name: managerName || manager.full_name || authUserData.user.user_metadata?.full_name || managerUsername, username: managerUsername },
         password_changed: Boolean(managerPassword),
       });
     }
