@@ -1078,8 +1078,9 @@ async function dailyPlanPage(){
 }
 function managerDailyHeaderKey(headers,terms){return headers.find(h=>terms.some(t=>String(h).trim().toLowerCase()===t))||headers.find(h=>terms.some(t=>String(h).trim().toLowerCase().includes(t)))||''}
 function managerDailyResolveLines(rows,pickers){
- const aisles=new Map(),zones=new Map(),pelican=new Map();
+ const aisles=new Map(),zones=new Map(),pelican=new Map(),allLocationsByKey=new Map();
  for(const p of rows){
+  if(p.productKey){if(!allLocationsByKey.has(p.productKey))allLocationsByKey.set(p.productKey,new Set());if(p.location)allLocationsByKey.get(p.productKey).add(String(p.location).trim())}
   const aisle=String(p.aisle||'').trim(),line=String(p.line||'').trim();
   if(aisle){const k=managerDailyAisleKey(aisle),z=managerDailyNormalizeWords(aisle);if(!aisles.has(k))aisles.set(k,[]);aisles.get(k).push(p);if(!zones.has(z))zones.set(z,[]);zones.get(z).push(p)}
   if(line){const k=managerDailyLineKey(line);if(!pelican.has(k))pelican.set(k,[]);pelican.get(k).push(p)}
@@ -1116,7 +1117,7 @@ function managerDailyResolveLines(rows,pickers){
   for(const r of matched){
    const key=r.productKey;if(!key)continue;
    if(!grouped.has(key))grouped.set(key,{key,name:r.name,sku:r.sku,barcode:r.barcode,aisle:r.aisle,location:r.location,locations:new Set(),aisles:new Set()});
-   const item=grouped.get(key);if(r.location)item.locations.add(String(r.location).trim());if(r.aisle)item.aisles.add(String(r.aisle).trim());
+   const item=grouped.get(key);for(const loc of allLocationsByKey.get(key)||[])item.locations.add(loc);if(r.aisle)item.aisles.add(String(r.aisle).trim());
   }
   const products=[...grouped.values()].map(p=>({...p,location:[...p.locations].join(', '),aisle:[...p.aisles].join(', '),locations:undefined,aisles:undefined}));
   if(products.length<2)throw new Error('Picker line “'+label+'” has fewer than two different products in the workbook.');
