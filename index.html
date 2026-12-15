@@ -1087,8 +1087,8 @@ function managerDailyResolveLines(rows,pickers){
  return pickers.map(picker=>{
   const label=String(picker.line||'').trim();
   if(!label)throw new Error('Picker '+(picker.name||'')+' has no line assignment. Add its line in Pickers & Lines first.');
-  const parts=label.split(/\\s*(?:&|\\band\\b|,|\\/)\\s*/i).map(x=>x.trim()).filter(Boolean);
-  const aisleAliases=parts.length?parts.every(x=>/^(?:a\\s*[-_ ]\\s*0*\\d+|aisle\\s*0*\\d+|\\d+)$/i.test(x)):/^(?:a\\s*[-_ ]\\s*0*\\d+|aisle\\s*0*\\d+)$/i.test(label);
+  const parts=label.split(/\s*(?:&|\band\b|,|\/)\s*/i).map(x=>x.trim()).filter(Boolean);
+  const aisleAliases=parts.length?parts.every(x=>/^(?:a\s*[-_ ]\s*0*\d+|aisle\s*0*\d+|\d+)$/i.test(x)):/^(?:a\s*[-_ ]\s*0*\d+|aisle\s*0*\d+)$/i.test(label);
   let matched=null,sourceLabel='';
   if(aisleAliases){
    const requested=parts.length?parts:[label],keys=requested.flatMap(part=>managerDailyAisleRange(part)||[managerDailyAisleKey(part)]);
@@ -1105,10 +1105,10 @@ function managerDailyResolveLines(rows,pickers){
    }
    if(!matched){
     const normalized=managerDailyNormalizeWords(label),patterns=[];
-    if(/\\bchips?\\b/.test(normalized))patterns.push(/\\bchips?\\b/i);
-    if(/\\bfresh\\b/.test(normalized))patterns.push(/\\bfresh\\b/i);
-    if(/\\bclean(?:ing|er|ers|ser|sers)?\\b/.test(normalized))patterns.push(/\\b(?:clean(?:ing|er|ers|ser|sers)?|detergent\\w*|bleach|disinfect\\w*|laundry|dishwash\\w*)\\b/i);
-    if(patterns.length){matched=rows.filter(r=>patterns.some(re=>re.test(String(r.name||'')+' '+String(r.location||''))));if(matched.length)sourceLabel='Product category: '+[/\\bfresh\\b/.test(normalized)?'Fresh':'',/\\bclean(?:ing|er|ers|ser|sers)?\\b/.test(normalized)?'Cleaning':'',/\\bchips?\\b/.test(normalized)?'Chips':''].filter(Boolean).join(' / ');}
+    if(/\bchips?\b/.test(normalized))patterns.push(/\bchips?\b/i);
+    if(/\bfresh\b/.test(normalized))patterns.push(/\bfresh\b/i);
+    if(/\bclean(?:ing|er|ers|ser|sers)?\b/.test(normalized))patterns.push(/\b(?:clean(?:ing|er|ers|ser|sers)?|detergent\w*|bleach|disinfect\w*|laundry|dishwash\w*)\b/i);
+    if(patterns.length){matched=rows.filter(r=>patterns.some(re=>re.test(String(r.name||'')+' '+String(r.location||''))));if(matched.length)sourceLabel='Product category: '+[/\bfresh\b/.test(normalized)?'Fresh':'',/\bclean(?:ing|er|ers|ser|sers)?\b/.test(normalized)?'Cleaning':'',/\bchips?\b/.test(normalized)?'Chips':''].filter(Boolean).join(' / ');}
    }
   }
   if(!matched||!matched.length)throw new Error('No workbook products match Picker line “'+label+'”. Checked aisle aliases '+(parts.join(', ')||label)+' against the workbook Aisle / Zone column. A-1 maps to Aisle 001; A-2 maps to Aisle 002.');
