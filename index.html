@@ -1087,14 +1087,38 @@ function managerDailyResolveLines(rows,pickers){
  return pickers.map(picker=>{
   const label=String(picker.line||'').trim();
   if(!label)throw new Error('Picker '+(picker.name||'')+' has no line assignment. Add its line in Pickers & Lines first.');
-  const aisleKey=managerDailyAisleKey(label),isAisleAlias=/^(?:a\s*[-_ ]\s*0*\d+|aisle\s*0*\d+)$/i.test(label),lineKey=managerDailyLineKey(label),range=managerDailyAisleRange(label);
-  let matched=range?range.flatMap(k=>aisles.get(k)||[]):aisles.get(aisleKey),sourceLabel=matched?'Aisle / Zone: '+[...new Set(matched.map(r=>r.aisle))].join(', '):'';
-  if(!matched&&!range&&!isAisleAlias){matched=pelican.get(lineKey);if(matched)sourceLabel='Line # (Pelican item): '+lineKey;}
-  if(!matched){const parts=label.split(/\s*(?:&|\band\b|,|\/)\s*/i).map(managerDailyNormalizeWords).filter(Boolean),zoneMatches=parts.map(part=>zones.get(part)).filter(Boolean);if(zoneMatches.length){matched=[...new Map(zoneMatches.flat().map(r=>[r.productKey,r])).values()];sourceLabel='Aisle / Zone: '+[...new Set(matched.map(r=>r.aisle))].join(', ');}}
-  if(!matched){const normalized=managerDailyNormalizeWords(label),patterns=[];if(/\bchips?\b/.test(normalized))patterns.push(/\bchips?\b/i);if(/\bfresh\b/.test(normalized))patterns.push(/\bfresh\b/i);if(/\bclean(?:ing|er|ers|ser|sers)?\b/.test(normalized))patterns.push(/\b(?:clean(?:ing|er|ers|ser|sers)?|detergent\w*|bleach|disinfect\w*|laundry|dishwash\w*)\b/i);if(patterns.length){matched=rows.filter(r=>patterns.some(re=>re.test(String(r.name||'')+' '+String(r.location||''))));if(matched.length)sourceLabel='Product category: '+[/\bfresh\b/.test(normalized)?'Fresh':'',/\bclean(?:ing|er|ers|ser|sers)?\b/.test(normalized)?'Cleaning':'',/\bchips?\b/.test(normalized)?'Chips':''].filter(Boolean).join(' / ');}}
-  if(!matched||!matched.length)throw new Error('No workbook products match Picker line “'+label+'”. A-1 maps to Aisle 001; update the Picker line or upload a workbook containing that line.');
-  const products=[],keys=new Set();
-  for(const r of matched){const key=r.productKey;if(!key||keys.has(key))continue;keys.add(key);products.push({key,name:r.name,sku:r.sku,barcode:r.barcode,aisle:r.aisle,location:r.location})}
+  const parts=label.split(/\\s*(?:&|\\band\\b|,|\\/)\\s*/i).map(x=>x.trim()).filter(Boolean);
+  const aisleAliases=parts.length?parts.every(x=>/^(?:a\\s*[-_ ]\\s*0*\\d+|aisle\\s*0*\\d+|\\d+)$/i.test(x)):/^(?:a\\s*[-_ ]\\s*0*\\d+|aisle\\s*0*\\d+)$/i.test(label);
+  let matched=null,sourceLabel='';
+  if(aisleAliases){
+   const requested=parts.length?parts:[label],keys=requested.flatMap(part=>managerDailyAisleRange(part)||[managerDailyAisleKey(part)]);
+   matched=[...new Map(keys.flatMap(k=>aisles.get(k)||[]).map(r=>[r.productKey,r])).values()];
+   if(matched.length)sourceLabel='Aisle / Zone: '+[...new Set(matched.map(r=>r.aisle).filter(Boolean))].join(', ');
+  }else{
+   const range=managerDailyAisleRange(label),aisleKey=managerDailyAisleKey(label),lineKey=managerDailyLineKey(label);
+   matched=range?[...new Map(range.flatMap(k=>aisles.get(k)||[]).map(r=>[r.productKey,r])).values()]:aisles.get(aisleKey);
+   if(matched?.length)sourceLabel='Aisle / Zone: '+[...new Set(matched.map(r=>r.aisle).filter(Boolean))].join(', ');
+   if(!matched){matched=pelican.get(lineKey);if(matched)sourceLabel='Line # (Pelican item): '+lineKey;}
+   if(!matched){
+    const zoneParts=parts.map(managerDailyNormalizeWords),zoneMatches=zoneParts.map(part=>zones.get(part)).filter(Boolean);
+    if(zoneMatches.length){matched=[...new Map(zoneMatches.flat().map(r=>[r.productKey,r])).values()];sourceLabel='Aisle / Zone: '+[...new Set(matched.map(r=>r.aisle).filter(Boolean))].join(', ');}
+   }
+   if(!matched){
+    const normalized=managerDailyNormalizeWords(label),patterns=[];
+    if(/\\bchips?\\b/.test(normalized))patterns.push(/\\bchips?\\b/i);
+    if(/\\bfresh\\b/.test(normalized))patterns.push(/\\bfresh\\b/i);
+    if(/\\bclean(?:ing|er|ers|ser|sers)?\\b/.test(normalized))patterns.push(/\\b(?:clean(?:ing|er|ers|ser|sers)?|detergent\\w*|bleach|disinfect\\w*|laundry|dishwash\\w*)\\b/i);
+    if(patterns.length){matched=rows.filter(r=>patterns.some(re=>re.test(String(r.name||'')+' '+String(r.location||''))));if(matched.length)sourceLabel='Product category: '+[/\\bfresh\\b/.test(normalized)?'Fresh':'',/\\bclean(?:ing|er|ers|ser|sers)?\\b/.test(normalized)?'Cleaning':'',/\\bchips?\\b/.test(normalized)?'Chips':''].filter(Boolean).join(' / ');}
+   }
+  }
+  if(!matched||!matched.length)throw new Error('No workbook products match Picker line “'+label+'”. Checked aisle aliases '+(parts.join(', ')||label)+' against the workbook Aisle / Zone column. A-1 maps to Aisle 001; A-2 maps to Aisle 002.');
+  const grouped=new Map();
+  for(const r of matched){
+   const key=r.productKey;if(!key)continue;
+   if(!grouped.has(key))grouped.set(key,{key,name:r.name,sku:r.sku,barcode:r.barcode,aisle:r.aisle,location:r.location,locations:new Set(),aisles:new Set()});
+   const item=grouped.get(key);if(r.location)item.locations.add(String(r.location).trim());if(r.aisle)item.aisles.add(String(r.aisle).trim());
+  }
+  const products=[...grouped.values()].map(p=>({...p,location:[...p.locations].join(', '),aisle:[...p.aisles].join(', '),locations:undefined,aisles:undefined}));
   if(products.length<2)throw new Error('Picker line “'+label+'” has fewer than two different products in the workbook.');
   return {pickerId:String(picker.id),pickerName:String(picker.name||'Picker'),lineName:label,sourceLabel,products,cursor:0};
  });
