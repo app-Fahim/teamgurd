@@ -1125,26 +1125,39 @@ function wrapManagerPdfText(ctx,text,maxWidth){
 }
 async function managerDailyPdfBlob(day,storeName){
  if(!window.jspdf?.jsPDF)throw new Error('PDF generator library did not load. Reload the page and try again.');
- await document.fonts?.ready;
- const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});
- for(let start=0;start<day.items.length;start+=5){
-  const canvas=document.createElement('canvas');canvas.width=1240;canvas.height=1754;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.fillStyle='#17233b';ctx.font='700 40px Arial, sans-serif';ctx.fillText('TeamGuard • Daily Product List',72,86);
-  ctx.fillStyle='#475569';ctx.font='24px Arial, sans-serif';ctx.fillText(storeName||'TeamGuard Store',72,132);
-  ctx.font='700 27px Arial, sans-serif';ctx.fillStyle='#4f46e5';ctx.fillText('Day '+String(day.day).padStart(2,'0')+' • '+day.date,72,181);
-  ctx.strokeStyle='#dbe3f0';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(72,210);ctx.lineTo(1168,210);ctx.stroke();
-  const pageItems=day.items.slice(start,start+5);
-  for(let i=0;i<pageItems.length;i++){
-   const item=pageItems[i],top=238+i*290,number=start+i+1;
-   ctx.fillStyle='#f7f8fc';ctx.fillRect(72,top,1096,266);ctx.fillStyle='#4f46e5';ctx.fillRect(72,top,9,266);
-   ctx.fillStyle='#4f46e5';ctx.font='700 20px Arial, sans-serif';ctx.fillText('ITEM '+String(number).padStart(2,'0')+' • '+(item.pickerName||'Picker')+' • Line '+(item.lineName||'—'),100,top+38);
-   ctx.fillStyle='#111827';ctx.font='700 27px Arial, sans-serif';const lines=wrapManagerPdfText(ctx,item.name,1010).slice(0,2);lines.forEach((t,j)=>ctx.fillText(t,100,top+82+j*36));
-   const y=top+165,barcodeValue=String(item.barcode||item.sku||'').trim();ctx.fillStyle='#475569';ctx.font='20px Arial, sans-serif';ctx.fillText('SKU: '+(item.sku||'—'),100,y);ctx.fillText('Barcode: '+(item.barcode||('SKU '+(item.sku||'—'))),100,y+35);if(!barcodeValue||!window.JsBarcode)throw new Error('A scannable barcode could not be generated for '+(item.name||'this product')+'.');const barcodeCanvas=document.createElement('canvas');window.JsBarcode(barcodeCanvas,barcodeValue,{format:'CODE128',displayValue:false,margin:4,width:2,height:100});ctx.drawImage(barcodeCanvas,580,top+157,Math.min(500,Math.max(260,barcodeCanvas.width)),62);ctx.fillText('Aisle / Zone: '+(item.aisle||'—'),100,top+228);ctx.fillText(wrapManagerPdfText(ctx,'Location: '+(item.location||'—'),1000).slice(0,1)[0],100,top+256);
-  }
-  ctx.fillStyle='#64748b';ctx.font='16px Arial, sans-serif';ctx.fillText('Generated for the Manager • '+new Date().toLocaleString()+' • Items '+(start+1)+'–'+Math.min(start+5,day.items.length),72,1715);
+ if(!window.JsBarcode)throw new Error('Barcode generator did not load. Reload the page and try again.');
+ const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:false});
+ const pageW=595.28,pageH=841.89,margin=30,perPage=10;
+ for(let start=0;start<day.items.length;start+=perPage){
   if(start>0)doc.addPage();
-  doc.addImage(canvas.toDataURL('image/png'),'PNG',0,0,595.28,841.89,undefined,'FAST');
+  doc.setFillColor(23,35,59);doc.rect(0,0,pageW,76,'F');
+  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('TeamGuard - Daily Product List',margin,31);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(String(storeName||'TeamGuard Store'),margin,49);
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Day '+String(day.day).padStart(2,'0')+'  |  '+day.date,pageW-margin,49,{align:'right'});
+  const items=day.items.slice(start,start+perPage),top=91,rowH=70;
+  items.forEach((item,i)=>{
+   const y=top+i*rowH;
+   if(i%2===0){doc.setFillColor(247,248,252);doc.rect(margin,y,pageW-margin*2,rowH-3,'F')}
+   doc.setDrawColor(220,226,236);doc.line(margin,y+rowH-3,pageW-margin,y+rowH-3);
+   doc.setTextColor(79,70,229);doc.setFont('helvetica','bold');doc.setFontSize(8);
+   doc.text('ITEM '+String(start+i+1).padStart(2,'0')+' | '+String(item.pickerName||'Picker')+' | '+String(item.lineName||'—'),margin+8,y+12);
+   doc.setTextColor(17,24,39);doc.setFontSize(10);const name=doc.splitTextToSize(String(item.name||'Unnamed product'),pageW-2*margin-175).slice(0,2);doc.text(name,margin+8,y+27);
+   doc.setTextColor(71,85,105);doc.setFont('helvetica','normal');doc.setFontSize(7);
+   doc.text('SKU: '+String(item.sku||'—'),margin+8,y+49);
+   doc.text('Barcode: '+String(item.barcode||('SKU '+(item.sku||'—'))),margin+8,y+60);
+   const code=String(item.barcode||item.sku||'').trim();
+   if(!code)throw new Error('Missing SKU and Barcode for '+(item.name||'a product')+'.');
+   const barcodeCanvas=document.createElement('canvas');
+   window.JsBarcode(barcodeCanvas,code,{format:'CODE128',displayValue:false,margin:2,width:1.25,height:42});
+   doc.addImage(barcodeCanvas,'PNG',pageW-margin-164,y+19,154,29,undefined,'FAST');
+   doc.setTextColor(71,85,105);doc.setFontSize(7);
+   const loc='Location: '+String(item.location||'—');
+   doc.text(doc.splitTextToSize(loc,160).slice(0,1),pageW-margin-164,y+58);
+   doc.setFont('helvetica','normal');
+  });
+  doc.setTextColor(100,116,139);doc.setFontSize(7);
+  doc.text('Generated for Manager  |  Items '+(start+1)+'-'+Math.min(start+perPage,day.items.length),margin,pageH-18);
+  doc.text('Page '+(Math.floor(start/perPage)+1)+' of '+Math.ceil(day.items.length/perPage),pageW-margin,pageH-18,{align:'right'});
  }
  return doc.output('blob');
 }
