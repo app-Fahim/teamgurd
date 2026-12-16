@@ -822,7 +822,7 @@ async function editPicker(id){
  try{
   localStorage.setItem(KEY,JSON.stringify(db));await saveCloudOrThrow();
   render();
-  const {data:plan,error:planError}=await sb.from('teamguard_daily_product_plans').select('source_name,source_path,start_date').eq('workspace_id',current.workspaceId).maybeSingle();
+  const {data:plan,error:planError}=await sb.from('teamguard_daily_product_plans').select('workspace_id,uploaded_by,source_name,source_path,store_name,start_date,days,updated_at').eq('workspace_id',current.workspaceId).maybeSingle();
   if(planError)throw planError;
   if(plan?.source_path){
    const {data:blob,error:downloadError}=await sb.storage.from(MANAGER_DAILY_BUCKET).download(plan.source_path);
@@ -1224,7 +1224,7 @@ async function uploadManagerDailyWorkbook(){
   const oldPaths=[oldPlan?.source_path,...(oldPlan?.days||[]).map(x=>x.pdfPath)].filter((p,i,a)=>p&&a.indexOf(p)===i&&!newPaths.includes(p));
   let cleanupMessage='The previous source workbook and PDFs were replaced.';
   if(oldPaths.length){const {error:cleanupError}=await sb.storage.from(MANAGER_DAILY_BUCKET).remove(oldPaths);if(cleanupError){cleanupMessage='The new plan is saved, but a previous file could not be removed: '+cleanupError.message;alert(cleanupMessage)}}
-  if(message)message.textContent='Created '+pdfRows.length+' PDFs (30 per Picker) • '+cleanupMessage;input.value='';await dailyPlanPage();
+  if(message)message.textContent='Created '+pdfRows.length+' PDFs (30 per Picker) • '+cleanupMessage;if(input)input.value='';if(page==='dailyPdfs')await dailyPlanPage();
  }catch(e){
   if(!saved&&newPaths.length){const {error:cleanupError}=await sb.storage.from(MANAGER_DAILY_BUCKET).remove(newPaths);if(cleanupError)console.error('Could not remove incomplete daily plan files:',cleanupError)}
   if(message)message.textContent='';console.error('Daily product plan failed:',e);alert('Could not create the daily plan: '+(e.message||'Please try again.'));
