@@ -806,7 +806,35 @@ function editLeaderSchedule(id){if(current?.role!=='manager')return alert('Only 
 function saveLeaderSchedule(id){if(current?.role!=='manager')return alert('Only the manager can edit schedules.');let s=db.schedule.find(x=>String(x.id)===String(id));if(!s)return alert('Schedule not found.');let date=val('editScheduleDate'),shift=val('editScheduleShift'),pickerId=val('editSchedulePicker'),leaderId=val('editScheduleLeader');if(!date||!shift||!pickerId||!leaderId)return alert('Please complete all schedule fields.');if(db.schedule.some(x=>x.id!==s.id&&x.date===date&&x.pickerId===pickerId))return alert('This picker already has a schedule on this date.');let before={...s};s.date=date;s.shift=shift;s.pickerId=pickerId;s.leaderId=leaderId;try{let p=db.pickers.find(x=>x.id===pickerId),l=db.users.find(x=>x.id===leaderId);logActivity('Schedule Edited',(p?.name||'Picker')+' • '+date+' • '+shift+' Shift • Leader: '+(l?.name||'—'));save();let saved=JSON.parse(localStorage.getItem(KEY)||'{}');if(!saved.schedule?.some(x=>x.id===s.id&&x.date===date&&x.pickerId===pickerId&&x.leaderId===leaderId))throw new Error('Save verification failed');selectedLeaderId=leaderId;viewLeaderSchedules(leaderId);alert('Schedule updated successfully.')}catch(e){Object.assign(s,before);alert('Could not save schedule changes in this browser. Please check browser storage.');console.error(e)}}
 function pickersPage(){document.getElementById('view').innerHTML=`<div class="card"><h3>Add New Picker</h3><div class="grid2"><div class="field"><label>Picker Name</label><input id="pn" placeholder="Picker Name"></div><div class="field"><label>Line Number</label><input id="pl" placeholder="Example: A-01"></div><div class="field"><label>Shift</label><select id="ps"><option>Day</option><option>Night</option></select></div></div><button onclick="addPicker()">Add Picker</button></div><div class="card section"><div class="between"><h3>Picker List</h3><span class="pill">${db.pickers.length} pickers</span></div>${pickerTable()}</div>`}
 function addPicker(){let name=val('pn'),line=val('pl'),shift=val('ps');if(!name||!line)return alert('Enter the name and line number.');db.pickers.push({id:uid(),name,line,shift});save();render()}
-function pickerTable(){return db.pickers.length?`<div class="table-wrap"><table><thead><tr><th>Picker</th><th>Line</th><th>Shift</th><th>Action</th></tr></thead><tbody>${db.pickers.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.line)}</td><td>${esc(p.shift)}</td><td><button class="danger small" type="button" onclick="delPicker('${esc(p.id)}')">Delete</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No pickers have been added.</div>'}
+function pickerTable(){return db.pickers.length?`<div class="table-wrap"><table><thead><tr><th>Picker</th><th>Line</th><th>Shift</th><th>Action</th></tr></thead><tbody>${db.pickers.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.line)}</td><td>${esc(p.shift)}</td><td><button class="secondary small" type="button" onclick="editPicker('${esc(p.id)}')">Edit</button> <button class="danger small" type="button" onclick="delPicker('${esc(p.id)}')">Delete</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No pickers have been added.</div>'}
+async function editPicker(id){
+ if(current?.role!=='manager')return alert('Only the Manager can edit Pickers.');
+ const picker=db.pickers.find(p=>String(p.id)===String(id));if(!picker)return;
+ const name=prompt('Picker name:',picker.name||'');if(name===null)return;
+ const line=prompt('Picker line / location:',picker.line||'');if(line===null)return;
+ const shift=prompt('Shift (Day or Night):',picker.shift||'Day');if(shift===null)return;
+ const cleanName=name.trim(),cleanLine=line.trim(),cleanShift=shift.trim();
+ if(!cleanName||!cleanLine||!['Day','Night'].includes(cleanShift))return alert('Enter a Picker name, line, and either Day or Night shift.');
+ if(cleanName===picker.name&&cleanLine===picker.line&&cleanShift===picker.shift)return;
+ const before={...picker},oldActivity=(db.activity||[]).slice();
+ Object.assign(picker,{name:cleanName,line:cleanLine,shift:cleanShift});
+ logActivity('Picker Updated',before.name+' → '+cleanName+' • '+before.line+' → '+cleanLine);
+ try{
+  localStorage.setItem(KEY,JSON.stringify(db));await saveCloudOrThrow();
+  render();
+  const {data:plan,error:planError}=await sb.from('teamguard_daily_product_plans').select('source_name,source_path,start_date').eq('workspace_id',current.workspaceId).maybeSingle();
+  if(planError)throw planError;
+  if(plan?.source_path){
+   const {data:blob,error:downloadError}=await sb.storage.from(MANAGER_DAILY_BUCKET).download(plan.source_path);
+   if(downloadError)throw downloadError;
+   const autoFile=new File([blob],plan.source_name||'daily-plan.xlsx',{type:blob.type||'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+   await uploadManagerDailyWorkbook(autoFile,plan.start_date);
+  }else alert('Picker updated. Upload a workbook in Daily PDF Plan to create PDFs for the updated Picker details.');
+ }catch(e){
+  console.error('Picker update / PDF refresh failed:',e);
+  alert('Picker update saved, but automatic PDF refresh could not finish: '+(e.message||'Please open Daily PDF Plan and upload the workbook again.'));
+ }
+}
 async function delPicker(id){if(current?.role!=='manager')return alert('Only the Manager can delete pickers.');let item=db.pickers.find(p=>String(p.id)===String(id));if(!item)return;if(!confirm('Delete picker '+item.name+' from this workspace? This change will also be saved to Supabase.'))return;const before=db.pickers.slice(),oldActivity=db.activity.slice();db.pickers=db.pickers.filter(p=>String(p.id)!==String(id));logActivity('Picker Deleted',item.name+' • '+(item.line||''));try{localStorage.setItem(KEY,JSON.stringify(db));await saveCloudOrThrow();render();alert('Picker deleted from Supabase successfully.')}catch(e){db.pickers=before;db.activity=oldActivity;localStorage.setItem(KEY,JSON.stringify(db));render();console.error('Picker cloud delete failed:',e);alert('Picker was not deleted from Supabase: '+(e.message||'Please try again.'))}}
 function schedulePage(){document.getElementById('view').innerHTML=`<div class="card"><div class="between"><h3>Weekly Inspection Schedule</h3><span class="pill">7 days</span></div><div class="field"><label>Select Shift</label><select id="scheduleShift" onchange="scheduleShift=this.value;render()"><option ${scheduleShift==='Day'?'selected':''}>Day</option><option ${scheduleShift==='Night'?'selected':''}>Night</option></select></div><div class="notice">Select the picker, line, and responsible shift leader for each day. You can add multiple lines for the same day.</div><div class="field"><label>Date</label><input id="sd" type="date" value=""></div><div class="grid2"><div class="field"><label>Picker</label><select id="sp">${db.pickers.filter(p=>p.shift===scheduleShift).map(p=>`<option value="${p.id}">${esc(p.name)} — ${esc(p.line)}</option>`).join('')}</select></div><div class="field"><label>Shift Leader</label><select id="sl">${db.users.filter(u=>u.role==='leader'&&(u.shift===scheduleShift||u.shift==='Both')).map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></div></div><button onclick="addSchedule()">Add Schedule</button></div><div class="card section"><h3>This Week's Schedule</h3>${scheduleTable(scheduleShift)}</div>`}
 function addSchedule(){let date=val('sd'),pickerId=val('sp'),leaderId=val('sl');if(!date||!pickerId||!leaderId)return alert('Create a picker and a leader first, then complete all selections.');let shift=scheduleShift;if(db.schedule.some(s=>s.date===date&&s.pickerId===pickerId))return alert('A schedule already exists for this picker on this date.');let id=uid();db.schedule.push({id,date,shift,pickerId,leaderId});let p=db.pickers.find(x=>x.id===pickerId),l=db.users.find(x=>x.id===leaderId);logActivity('Schedule Created',(p?.name||'Picker')+' • '+date+' • '+shift+' Shift • Leader: '+(l?.name||'—'));save();render()}
@@ -1156,7 +1184,7 @@ async function managerDailyPdfBlob(day,storeName){
 async function uploadManagerDailyWorkbook(){
  if(current?.role!=='manager'||!current.workspaceId)return alert('Only the Manager can generate this store’s daily PDFs.');
  if(managerDailyBusy)return;
- const input=document.getElementById('managerDailyWorkbook'),file=input?.files?.[0],date=val('managerDailyStartDate'),message=document.getElementById('managerDailyMessage'),button=document.getElementById('managerDailyUploadBtn');
+ const input=document.getElementById('managerDailyWorkbook'),file=providedFile||input?.files?.[0],date=providedDate||val('managerDailyStartDate'),message=document.getElementById('managerDailyMessage'),button=document.getElementById('managerDailyUploadBtn');
  if(!file)return alert('Choose an Excel workbook first.');
  if(!(db.pickers||[]).length)return alert('Add the store Picker lines in Pickers & Lines first.');
  if(!date)return alert('Choose the first schedule date.');
