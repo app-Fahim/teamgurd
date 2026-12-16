@@ -132,6 +132,70 @@ input[type="date"]{color-scheme:light}
 [data-theme=dark] .pill.status-progress{background:#493916;color:#ffe08a;border-color:#d6a62f;box-shadow:0 0 8px #eab30888,0 0 15px #eab30840}
 [data-theme=dark] .pill.status-complete{background:#123d2c;color:#8af0b5;border-color:#36b878;box-shadow:0 0 8px #22c55e88,0 0 15px #22c55e40}
 [data-theme=dark] .pill.status-not-complete{background:#4b2029;color:#ffabb4;border-color:#e45b6a;box-shadow:0 0 8px #ef444488,0 0 15px #ef444440}
+/* LANTERN PREMIUM UI — visual layer only */
+:root{--bg:#080b12;--panel:#101722;--text:#edf2f7;--muted:#8d9bad;--line:#253141;--primary:#d99b45;--soft:#292116;--green:#55c99b;--red:#ff7b86;--amber:#f4c36d;--shadow:0 18px 50px rgba(0,0,0,.34)}
+[data-theme="light"]{--bg:#f3f5f8;--panel:#fff;--text:#1d2939;--muted:#667085;--line:#e3e7ee;--primary:#a96a20;--soft:#fff3df;--green:#13865c;--red:#c83d4b;--amber:#a96808;--shadow:0 16px 38px rgba(26,34,48,.08)}
+html{background:var(--bg);scroll-behavior:smooth}
+body{min-height:100vh;color:var(--text);background:radial-gradient(ellipse at 12% 0%,rgba(195,125,48,.13),transparent 34%),radial-gradient(ellipse at 92% 18%,rgba(92,66,37,.10),transparent 31%),var(--bg);font-family:Inter,"Segoe UI",system-ui,"Noto Sans Bengali",sans-serif}
+header{height:76px;padding:0 max(20px,calc((100% - 1440px)/2));background:rgba(12,17,25,.88);border-bottom:1px solid rgba(218,165,92,.18);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 8px 30px rgba(0,0,0,.2)}
+[data-theme="light"] header{background:rgba(255,255,255,.9);border-bottom-color:var(--line)}
+.brand{font-size:21px;letter-spacing:-.6px;color:var(--text)}
+.brand:after{content:"WORKSPACE";font-size:9px;letter-spacing:1.7px;color:var(--muted);font-weight:800;margin-left:2px;align-self:flex-end;margin-bottom:4px}
+.logo{border-radius:13px;background:linear-gradient(145deg,#e5ad59,#8f4d1c);color:#1b1209;box-shadow:0 0 22px rgba(222,155,67,.28),inset 0 1px 0 rgba(255,255,255,.35)}
+main{max-width:1440px;margin:30px auto;padding:0 22px}
+#app>.between{padding:8px 2px 16px}
+.page-title{font-size:30px;letter-spacing:-1px;font-weight:800}
+#roleInfo{font-size:13px;margin-top:5px}
+.layout{grid-template-columns:252px minmax(0,1fr);gap:24px;align-items:start}
+.sidebar{top:94px;padding:16px 12px;min-height:calc(100vh - 120px);border:1px solid rgba(214,157,79,.22);background:linear-gradient(165deg,rgba(28,27,24,.98),rgba(12,17,25,.98) 55%,rgba(13,18,27,.98));box-shadow:0 20px 48px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.035);overflow:hidden}
+[data-theme="light"] .sidebar{background:linear-gradient(165deg,#fffaf2,#fff 68%);border-color:#ead7b9}
+.navs{position:relative;display:flex;flex-direction:column;gap:7px;padding:8px 2px 8px 28px}
+.navs:before{content:"";position:absolute;left:15px;top:18px;bottom:18px;width:1px;background:linear-gradient(180deg,transparent,rgba(219,162,83,.7) 12%,rgba(219,162,83,.25) 88%,transparent);box-shadow:0 0 8px rgba(224,161,77,.25)}
+.nav{position:relative;width:100%;min-height:48px;display:flex;align-items:center;gap:13px;padding:11px 13px;border:1px solid transparent;border-radius:13px;background:transparent;color:#8994a4;box-shadow:none;text-align:left;transform:none;transition:color .22s,background .22s,border-color .22s,transform .22s}
+.nav .nav-icon{width:22px;display:inline-grid;place-items:center;font-size:17px;color:inherit;flex:0 0 22px}
+.nav .nav-label{font-size:13px;font-weight:650;letter-spacing:.1px}
+.nav:hover{transform:translateX(3px);background:rgba(213,157,81,.08);color:#f0c17d;box-shadow:none;filter:none}
+.nav.active{color:#ffe0aa;background:linear-gradient(100deg,rgba(196,126,48,.23),rgba(196,126,48,.055));border-color:rgba(223,167,91,.18);box-shadow:inset 0 0 22px rgba(215,151,65,.07),0 0 18px rgba(212,145,60,.08);transform:translateX(5px)}
+.nav.active:before{content:"🏮";position:absolute;left:-35px;top:50%;transform:translateY(-50%);width:25px;height:34px;display:grid;place-items:center;font-size:22px;z-index:2;filter:drop-shadow(0 0 5px #f4b65f) drop-shadow(0 0 12px rgba(238,155,57,.9));transform-origin:50% -12px;animation:lantern-swing 2.8s ease-in-out infinite}
+.nav.active:after{content:"";position:absolute;left:-25px;top:0;height:100%;width:24px;background:radial-gradient(ellipse at 100% 50%,rgba(237,164,75,.24),transparent 72%);pointer-events:none}
+@keyframes lantern-swing{0%,100%{rotate:-7deg}50%{rotate:7deg}}
+.content{min-width:0;animation:page-arrive .28s ease both}
+@keyframes page-arrive{from{opacity:.35;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.card,.stat{background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 97%,#fff 3%),var(--panel));border:1px solid color-mix(in srgb,var(--line) 84%,rgba(220,159,80,.22));border-radius:19px;box-shadow:var(--shadow)}
+.card{padding:22px}
+.stat{position:relative;overflow:hidden;padding:20px;background:linear-gradient(145deg,rgba(25,33,44,.98),rgba(15,22,32,.98));border-color:rgba(220,163,87,.17);transition:transform .2s,border-color .2s,box-shadow .2s}
+[data-theme="light"] .stat{background:linear-gradient(145deg,#fff,#fffaf2)}
+.stat:after{content:"";position:absolute;right:-35px;top:-48px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(218,157,78,.12),transparent 70%);pointer-events:none}
+.stat:hover{transform:translateY(-3px);border-color:rgba(226,171,95,.42);box-shadow:0 18px 40px rgba(0,0,0,.25)}
+.stat small{font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:750;color:var(--muted)}
+.stat strong{font-size:31px;letter-spacing:-1px;color:var(--text)}
+button{border-radius:11px;background:linear-gradient(135deg,#dca653,#a96527);color:#1b130a;box-shadow:0 6px 17px rgba(191,124,46,.2);font-weight:750}
+button:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 9px 22px rgba(191,124,46,.25)}
+button.secondary{background:rgba(210,157,85,.12);border:1px solid rgba(210,157,85,.23);color:#e9bd7e;box-shadow:none}
+[data-theme="light"] button.secondary{color:#87511b}
+button.danger{background:rgba(206,65,81,.13);color:#ff9aa4;border:1px solid rgba(206,65,81,.22);box-shadow:none}
+.field label{color:var(--muted);font-size:11px;letter-spacing:.7px}
+.field input,.field select,.field textarea{border-radius:12px;background:color-mix(in srgb,var(--bg) 90%,var(--panel));border:1px solid var(--line);color:var(--text);padding:12px 14px}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 17%,transparent)}
+.table-wrap{border-radius:15px;border-color:var(--line);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+table{background:var(--panel)}th{background:rgba(209,157,83,.08);color:var(--muted);font-size:10px;letter-spacing:.8px}td{color:var(--text)}tbody tr:hover{background:rgba(209,157,83,.07)}
+.pill{border:1px solid rgba(219,163,86,.18);background:rgba(210,157,85,.12);color:#e7bd7e}
+[data-theme="light"] .pill{color:#87511b}
+.notice{background:rgba(210,157,85,.09);border:1px solid rgba(210,157,85,.2);color:var(--text)}
+.tabs button{background:rgba(210,157,85,.08);color:var(--muted)}.tabs button.active{background:linear-gradient(135deg,#dca653,#a96527);color:#1b130a}
+.login-wrap{max-width:460px;margin:8vh auto;padding:34px;background:linear-gradient(145deg,#171e28,#0d131d);border-color:rgba(218,163,88,.24);box-shadow:0 26px 70px rgba(0,0,0,.4)}
+[data-theme="light"] .login-wrap{background:linear-gradient(145deg,#fff,#fff8ed)}
+.login-wrap:before{background:radial-gradient(circle,rgba(218,157,78,.18),transparent 70%)}
+.login-wrap h1{font-size:29px;letter-spacing:-1px}
+#today{font-variant-numeric:tabular-nums}
+#logoutBtn{background:rgba(207,72,85,.13);color:#ff9ca5;border:1px solid rgba(207,72,85,.22);box-shadow:none}
+#themeBtn{background:rgba(210,157,85,.11);color:#e9bd7e;border:1px solid rgba(210,157,85,.22);box-shadow:none}
+[data-theme="light"] #themeBtn{color:#87511b}
+input[type="date"]{color-scheme:dark}[data-theme="light"] input[type="date"]{color-scheme:light}
+@media(max-width:900px){main{padding:0 15px;margin:20px auto}.layout{grid-template-columns:1fr;gap:14px}.sidebar{position:relative;top:auto;min-height:0;padding:10px}.navs{flex-direction:row;overflow-x:auto;overflow-y:hidden;gap:6px;padding:5px 7px}.navs:before{display:none}.nav{width:auto;min-width:max-content;min-height:43px;padding:9px 12px;gap:8px}.nav.active{transform:translateY(-1px)}.nav.active:before{left:50%;top:-21px;transform:translateX(-50%);font-size:17px;width:20px;height:20px;animation:lantern-swing 2.8s ease-in-out infinite}.nav.active:after{left:0;top:-4px;width:100%;height:100%;background:radial-gradient(ellipse at 50% 0%,rgba(237,164,75,.18),transparent 72%)}.nav .nav-label{font-size:12px}}
+@media(max-width:560px){header{height:66px;padding:0 12px}.brand{font-size:18px}.brand:after{display:none}main{padding:0 11px;margin:15px auto}.page-title{font-size:24px}.card{padding:16px;border-radius:16px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:14px;border-radius:15px}.stat strong{font-size:25px}.nav{min-height:40px;padding:8px 10px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
 </style>
 </head>
 <body>
@@ -448,7 +512,7 @@ async function restoreSavedSession(){
  }
 }
 restoreSavedSession();
-document.getElementById('themeBtn').onclick=()=>{let t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;localStorage.setItem('tg_theme',t)};document.documentElement.dataset.theme=localStorage.getItem('tg_theme')||'light';
+document.getElementById('themeBtn').onclick=()=>{let t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;localStorage.setItem('tg_theme',t)};document.documentElement.dataset.theme=localStorage.getItem('tg_theme')||'dark';
 async function loadSuperAdminStores(){
  const box=document.getElementById('superAdminStores');
  if(!box)return;
@@ -598,7 +662,7 @@ function downloadSuperAdminReportsCSV(){
 }
 
 function navItems(){return current.role==='manager'?[['dashboard','▦','Overview'],['productUpload','⇧','Upload Products'],['leaders','♙','Leaders'],['performance','▥','Employee Performance'],['notifications','♢','Notifications'+((db.notifications||[]).filter(n=>!n.read).length?' ('+(db.notifications||[]).filter(n=>!n.read).length+')':'')],['dailyPdfs','▤','Daily PDF Plan'],['pickers','☷','Pickers & Lines'],['schedule','▦','Weekly Schedule'],['reports','▤','All Reports'],['account','⚙','My Account'],['backup','⬇','Backup & Restore']]:[['dashboard','▦','My Dashboard'],['inspection','✓','Today Inspection'],['reports','▤','My Reports']]}
-function render(){if(current?.role==='super_admin'){superAdminPage();return}if(pruneExpiredNotifications())save();document.getElementById('navs').innerHTML=navItems().map(([id,ic,n])=>`<button class="nav ${page===id?'active':''}" onclick="go('${id}')">${ic} ${n}</button>`).join('');let f={dashboard:current.role==='manager'?managerHome:leaderHome,productUpload:productUploadPage,leaders:leadersPage,pickers:pickersPage,schedule:schedulePage,reports:reportsPage,dailyPdfs:dailyPlanPage,inspection:inspectionPage,account:accountPage,backup:backupPage,performance:performancePage,activity:activityPage,notifications:notificationsPage};(f[page]||f.dashboard)()}
+function render(){if(current?.role==='super_admin'){superAdminPage();return}if(pruneExpiredNotifications())save();document.getElementById('navs').innerHTML=navItems().map(([id,ic,n])=>`<button class="nav ${page===id?'active':''}" type="button" aria-current="${page===id?'page':'false'}" onclick="go('${id}')"><span class="nav-icon">${ic}</span><span class="nav-label">${n}</span></button>`).join('');let f={dashboard:current.role==='manager'?managerHome:leaderHome,productUpload:productUploadPage,leaders:leadersPage,pickers:pickersPage,schedule:schedulePage,reports:reportsPage,dailyPdfs:dailyPlanPage,inspection:inspectionPage,account:accountPage,backup:backupPage,performance:performancePage,activity:activityPage,notifications:notificationsPage};(f[page]||f.dashboard)()}
 function go(p){if(activeSchedule)saveInspectionDraft();page=p;render()}
 function backupPage(){if(current?.role!=='manager'){go('dashboard');return}let size=new Blob([JSON.stringify(db)]).size;document.getElementById('view').innerHTML=`<div class="card"><h3>Backup & Restore</h3><p class="muted">Save a complete copy of the data currently stored in this browser before connecting Supabase.</p><div class="notice"><b>Important:</b> This backup includes manager/leader account details and reports with photos. Keep the downloaded file private. Do not send it to anyone.</div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="stat"><small>Current backup size</small><strong>${(size/1024).toFixed(1)} KB</strong></div><div class="stat"><small>Saved data</small><strong>${db.users.length+db.pickers.length+db.schedule.length+db.reports.length}</strong><small>Accounts, pickers, schedules & reports</small></div></div><div class="section"><button onclick="downloadBackup()">⬇ Download Full Backup</button></div><div class="section"><h3>Restore a Backup</h3><p class="muted">Choose a TeamGuard backup JSON file. Restoring replaces the data currently stored in this browser.</p><input id="backupFile" type="file" accept=".json,application/json" style="display:block;margin:12px 0"><button class="secondary" onclick="restoreBackup()">Restore Backup</button></div><p class="footer-note">Backup is downloaded to your device. It is not uploaded to Supabase automatically. Keep at least one safe copy before any migration.</p></div>`}
 function downloadBackup(){if(current?.role!=='manager')return alert('Only the manager can create a full backup.');try{let payload={app:'TeamGuard',formatVersion:1,exportedAt:new Date().toISOString(),data:db};let blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='TeamGuard-Backup-'+dateISO()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);alert('Backup downloaded. Keep the JSON file private and safe.')}catch(e){console.error(e);alert('Could not create backup. Please check available device storage.')}}
