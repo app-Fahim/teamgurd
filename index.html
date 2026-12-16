@@ -1027,35 +1027,33 @@ function managerDailyLineKey(value){let s=String(value??'').trim(),m=s.match(/^(
 function managerDailyNormalizeWords(value){return String(value??'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ')}
 function managerDailyAisleRange(value){const m=String(value??'').trim().match(/^(?:aisle|a)\s*[-_ ]*0*(\d+)\s*[-–]\s*(?:(?:aisle|a)\s*[-_ ]*)?0*(\d+)$/i);if(!m)return null;const first=Number(m[1]),last=Number(m[2]);if(!first||last<first||last-first>100)return null;return Array.from({length:last-first+1},(_,i)=>'aisle '+String(first+i).padStart(3,'0'))}
 function buildManagerDailySchedule(lines,startDate){
- if(!Array.isArray(lines)||!lines.length)throw new Error('Add at least one Picker line before creating the daily product plan.');
- const maxItems=50,days=[],lastSeenDay=new Map(),seenPlan=new Set(),lineUses=lines.map(()=>0);
- if(lines.length>30*maxItems)throw new Error('This 30-day schedule supports up to 1,500 Picker lines.');
- for(let slot=0;slot<30*maxItems;slot++)lineUses[slot%lines.length]++;
- lines.forEach((line,i)=>{if((line.products||[]).length<Math.ceil(lineUses[i]/30))throw new Error('Picker line '+line.lineName+' needs at least '+Math.ceil(lineUses[i]/30)+' different workbook products to fill its daily schedule.');});
- for(let d=0;d<30;d++){
-  const date=new Date(startDate+'T00:00:00');date.setDate(date.getDate()+d);
-  const day={day:d+1,date:dateISO(date),items:[]},dayKeys=new Set();
-  for(let itemNo=0;itemNo<maxItems;itemNo++){
-   const slot=d*maxItems+itemNo,lineIndex=slot%lines.length,line=lines[lineIndex];
-   const pool=line.products||[];
-   const choose=predicate=>{for(let offset=0;offset<pool.length;offset++){const at=(line.cursor+offset)%pool.length,p=pool[at];if(!p||dayKeys.has(p.key)||!predicate(p))continue;line.cursor=(at+1)%pool.length;return p}return null};
-   let product=choose(p=>!seenPlan.has(p.key)&&lastSeenDay.get(p.key)!==d-1);
-   if(!product)product=choose(p=>lastSeenDay.get(p.key)!==d-1);
-   if(!product)product=choose(()=>true);
-   if(!product)throw new Error('Could not select 50 distinct products for '+day.date+'. Check that each Picker line has enough different products for its daily share.');
-   dayKeys.add(product.key);seenPlan.add(product.key);lastSeenDay.set(product.key,d);
-   day.items.push({...product,pickerId:line.pickerId,pickerName:line.pickerName,lineName:line.lineName,sourceLine:line.sourceLabel});
+ if(!Array.isArray(lines)||!lines.length)throw new Error('No Picker lines with matching workbook locations were found.');
+ const maxItems=50,totalDays=30,days=[];
+ for(const line of lines){
+  const pool=line.products||[];
+  if(pool.length<maxItems)throw new Error('Picker line '+line.lineName+' has only '+pool.length+' unique products. At least 50 different products are required to make a 50-item PDF for each day.');
+  let cursor=0;const lastSeenDay=new Map();
+  for(let d=0;d<totalDays;d++){
+   const date=new Date(startDate+'T00:00:00');date.setDate(date.getDate()+d);
+   const day={day:d+1,date:dateISO(date),pickerId:line.pickerId,pickerName:line.pickerName,lineName:line.lineName,items:[]},used=new Set();
+   for(let n=0;n<maxItems;n++){
+    let chosen=-1;
+    for(let pass=0;pass<2&&chosen<0;pass++)for(let offset=0;offset<pool.length;offset++){const at=(cursor+offset)%pool.length,p=pool[at];if(!p||used.has(p.key)||(pass===0&&lastSeenDay.get(p.key)===d-1))continue;chosen=at;break;}
+    if(chosen<0)throw new Error('Could not select 50 different products for '+line.lineName+' on '+day.date+'.');
+    const product=pool[chosen];cursor=(chosen+1)%pool.length;used.add(product.key);lastSeenDay.set(product.key,d);
+    day.items.push({...product,pickerId:line.pickerId,pickerName:line.pickerName,lineName:line.lineName,sourceLine:line.sourceLabel});
+   }
+   days.push(day);
   }
-  days.push(day);
  }
  return days;
 }
 function managerDailyPlanHtml(plan){
  const pickers=Array.isArray(db.pickers)?db.pickers:[],days=Array.isArray(plan?.days)?plan.days:[];
- const source=plan?'<div class="notice section"><b>Store:</b> '+esc(plan.store_name||'TeamGuard Store')+'<br><b>Current source:</b> '+esc(plan.source_name)+'<br><b>Uploaded:</b> '+esc(new Date(plan.updated_at||Date.now()).toLocaleString())+'<br><b>Schedule:</b> '+esc(plan.start_date)+' through '+esc(days[days.length-1]?.date||'')+' • '+days.length+' daily PDFs</div>':'<div class="notice section">Upload the store workbook to create a 30-day schedule. A new upload replaces the previous workbook and its PDFs after the new plan is saved.</div>';
+ const source=plan?'<div class="notice section"><b>Store:</b> '+esc(plan.store_name||'TeamGuard Store')+'<br><b>Current source:</b> '+esc(plan.source_name)+'<br><b>Uploaded:</b> '+esc(new Date(plan.updated_at||Date.now()).toLocaleString())+'<br><b>Schedule:</b> '+esc(plan.start_date)+' through '+esc(days[days.length-1]?.date||'')+' • '+days.length+' Picker-day PDFs</div>':'<div class="notice section">Upload the store workbook to create a 30-day schedule. A new upload replaces the previous workbook and its PDFs after the new plan is saved.</div>';
  const demo='<div class="section"><button class="secondary" type="button" onclick="downloadManagerDailyDemoWorkbook()">⬇ Download demo Excel template</button><p class="muted">Fill in your store’s products on the blank Daily Plan sheet. The Example sheet shows the column format. Use your Picker line/aisle names, and keep Barcode and SKU as text. Uploading a completed workbook replaces this store’s current schedule after the new plan is saved.</p></div>';
- const rows=days.map(d=>'<tr><td>Day '+String(d.day).padStart(2,'0')+'</td><td>'+esc(d.date)+'</td><td>'+Number(Array.isArray(d.items)?d.items.length:d.items||0)+'</td><td>'+esc([...new Set(Array.isArray(d.lines)?d.lines:(Array.isArray(d.items)?d.items.map(x=>x.lineName):[]))].join(', '))+'</td><td><button class="secondary small" type="button" onclick="openManagerDailyPdf('+Number(d.day)+')">Download PDF</button></td></tr>').join('');
- return '<div class="card"><div class="between"><div><h3>Manager Daily PDF Plan</h3><p class="muted">50 products each day for 30 days, distributed across this store’s Picker lines. Products are rotated to avoid repeats until the available line products have been used.</p></div><span class="pill">'+pickers.length+' Picker lines</span></div>'+source+demo+'<div class="grid2 section"><div class="field"><label>First schedule date</label><input id="managerDailyStartDate" type="date" value="'+esc(dateISO())+'"></div><div class="field"><label>Store Excel workbook</label><input id="managerDailyWorkbook" type="file" accept=".xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div></div><div class="row"><button id="managerDailyUploadBtn" type="button" onclick="uploadManagerDailyWorkbook()">Upload workbook & create 30 PDFs</button><span id="managerDailyMessage" class="muted" role="status"></span></div></div>'+(rows?'<div class="card section"><div class="between"><h3>Daily PDFs</h3><div class="row"><span class="pill">'+days.length+' files</span><button class="danger small" type="button" onclick="deleteAllManagerDailyPdfs()">Delete All PDFs</button></div></div><div class="table-wrap"><table><thead><tr><th>Schedule day</th><th>Date</th><th>Items</th><th>Picker lines in this PDF</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>':'');
+ const rows=days.map((d,i)=>'<tr><td>'+esc(d.pickerName||'Picker')+'</td><td>Day '+String(d.day).padStart(2,'0')+'</td><td>'+esc(d.date)+'</td><td>'+Number(Array.isArray(d.items)?d.items.length:0)+'</td><td>'+esc(d.lineName||'')+'</td><td><button class="secondary small" type="button" onclick="openManagerDailyPdf('+i+')">Download PDF</button></td></tr>').join('');
+ return '<div class="card"><div class="between"><div><h3>Manager Daily PDF Plan</h3><p class="muted">50 products per Picker line, every day for 30 days. Each Picker gets a separate PDF for each day. Products are rotated to avoid repeats until the available line products have been used.</p></div><span class="pill">'+pickers.length+' Picker lines</span></div>'+source+demo+'<div class="grid2 section"><div class="field"><label>First schedule date</label><input id="managerDailyStartDate" type="date" value="'+esc(dateISO())+'"></div><div class="field"><label>Store Excel workbook</label><input id="managerDailyWorkbook" type="file" accept=".xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div></div><div class="row"><button id="managerDailyUploadBtn" type="button" onclick="uploadManagerDailyWorkbook()">Upload workbook & create 30 PDFs per Picker</button><span id="managerDailyMessage" class="muted" role="status"></span></div></div>'+(rows?'<div class="card section"><div class="between"><h3>Daily PDFs</h3><div class="row"><span class="pill">'+days.length+' files</span><button class="danger small" type="button" onclick="deleteAllManagerDailyPdfs()">Delete All PDFs</button></div></div><div class="table-wrap"><table><thead><tr><th>Picker</th><th>Day</th><th>Date</th><th>Items</th><th>Line</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>':'');
 }
 
 function downloadManagerDailyDemoWorkbook(){
@@ -1191,10 +1189,10 @@ async function uploadManagerDailyWorkbook(){
   const {error:sourceError}=await sb.storage.from(MANAGER_DAILY_BUCKET).upload(sourcePath,file,{upsert:false,cacheControl:'3600',contentType:mimes[ext]});if(sourceError)throw sourceError;newPaths.push(sourcePath);
   const pdfRows=[];
   for(let start=0;start<days.length;start+=5){
-   if(message)message.textContent='Creating daily PDFs '+(start+1)+'–'+Math.min(start+5,days.length)+' of '+days.length+'…';
+   if(message)message.textContent='Creating Picker-day PDFs '+(start+1)+'–'+Math.min(start+5,days.length)+' of '+days.length+'…';
    const group=await Promise.allSettled(days.slice(start,start+5).map(async day=>{
-    const blob=await managerDailyPdfBlob(day,sourceStore),path=root+'/day_'+String(day.day).padStart(2,'0')+'_'+day.date+'.pdf';
-    const {error}=await sb.storage.from(MANAGER_DAILY_BUCKET).upload(path,blob,{upsert:false,cacheControl:'3600',contentType:'application/pdf'});if(error)throw error;newPaths.push(path);return {day:day.day,date:day.date,pdfPath:path,items:day.items.length,lines:[...new Set(day.items.map(x=>x.lineName))]};
+    const blob=await managerDailyPdfBlob(day,sourceStore),pickerSlug=String(day.pickerId||day.pickerName||'picker').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,50),path=root+'/'+pickerSlug+'/day_'+String(day.day).padStart(2,'0')+'_'+day.date+'.pdf';
+    const {error}=await sb.storage.from(MANAGER_DAILY_BUCKET).upload(path,blob,{upsert:false,cacheControl:'3600',contentType:'application/pdf'});if(error)throw error;newPaths.push(path);return {day:day.day,date:day.date,pickerId:day.pickerId,pickerName:day.pickerName,lineName:day.lineName,pdfPath:path,items:day.items.length,lines:[day.lineName]};
    }));
    const failed=group.find(result=>result.status==='rejected');if(failed)throw failed.reason;pdfRows.push(...group.map(result=>result.value));
   }
@@ -1204,7 +1202,7 @@ async function uploadManagerDailyWorkbook(){
   const oldPaths=[oldPlan?.source_path,...(oldPlan?.days||[]).map(x=>x.pdfPath)].filter((p,i,a)=>p&&a.indexOf(p)===i&&!newPaths.includes(p));
   let cleanupMessage='The previous source workbook and PDFs were replaced.';
   if(oldPaths.length){const {error:cleanupError}=await sb.storage.from(MANAGER_DAILY_BUCKET).remove(oldPaths);if(cleanupError){cleanupMessage='The new plan is saved, but a previous file could not be removed: '+cleanupError.message;alert(cleanupMessage)}}
-  if(message)message.textContent='Created 30 PDFs • '+cleanupMessage;input.value='';await dailyPlanPage();
+  if(message)message.textContent='Created '+pdfRows.length+' PDFs (30 per Picker) • '+cleanupMessage;input.value='';await dailyPlanPage();
  }catch(e){
   if(!saved&&newPaths.length){const {error:cleanupError}=await sb.storage.from(MANAGER_DAILY_BUCKET).remove(newPaths);if(cleanupError)console.error('Could not remove incomplete daily plan files:',cleanupError)}
   if(message)message.textContent='';console.error('Daily product plan failed:',e);alert('Could not create the daily plan: '+(e.message||'Please try again.'));
@@ -1245,9 +1243,9 @@ async function deleteAllManagerDailyPdfs(){
  }
 }
 
-async function openManagerDailyPdf(dayNumber){
+async function openManagerDailyPdf(dayIndex){
  if(current?.role!=='manager'||!current.workspaceId)return alert('Manager access required.');
- const day=(managerDailyPlanCache?.days||[]).find(x=>Number(x.day)===Number(dayNumber));if(!day?.pdfPath)return alert('PDF not found for this day.');
+ const day=(managerDailyPlanCache?.days||[])[Number(dayIndex)];if(!day?.pdfPath)return alert('PDF not found for this Picker and day.');
  const popup=window.open('about:blank','_blank');if(!popup)return alert('Please allow pop-ups for this site to open the daily PDF.');
  const {data,error}=await sb.storage.from(MANAGER_DAILY_BUCKET).createSignedUrl(day.pdfPath,300);if(error){popup.close();return alert('Could not open PDF: '+error.message)}popup.location.href=data.signedUrl;
 }
