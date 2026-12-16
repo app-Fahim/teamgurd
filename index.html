@@ -1080,11 +1080,7 @@ function managerDailyResolveLines(rows,pickers){
  const add=(map,key,row)=>{if(!key)return;if(!map.has(key))map.set(key,[]);map.get(key).push(row)};
  for(const r of rows){
   if(r.productKey){if(!allLocationsByKey.has(r.productKey))allLocationsByKey.set(r.productKey,new Set());if(r.location)allLocationsByKey.get(r.productKey).add(String(r.location).trim())}
-  for(const value of [r.aisle,r.location]){
-   const raw=String(value||'').trim();if(!raw)continue;
-   add(locationMap,managerDailyAisleKey(raw),r);
-   add(locationMap,managerDailyNormalizeWords(raw),r);
-  }
+  for(const value of [r.aisle,r.location]){const raw=String(value||'').trim();if(raw){add(locationMap,managerDailyAisleKey(raw),r);add(locationMap,managerDailyNormalizeWords(raw),r)}}
   const line=String(r.line||'').trim();if(line)add(lineMap,managerDailyLineKey(line),r);
  }
  const makeProducts=matched=>{
@@ -1092,7 +1088,7 @@ function managerDailyResolveLines(rows,pickers){
   for(const r of matched||[]){const key=r.productKey;if(!key)continue;if(!grouped.has(key))grouped.set(key,{key,name:r.name,sku:r.sku,barcode:r.barcode,aisle:r.aisle,location:r.location,locations:new Set(),aisles:new Set()});const item=grouped.get(key);for(const loc of allLocationsByKey.get(key)||[])item.locations.add(loc);if(r.aisle)item.aisles.add(String(r.aisle).trim())}
   return [...grouped.values()].map(p=>({...p,location:[...p.locations].join(', '),aisle:[...p.aisles].join(', '),locations:undefined,aisles:undefined}));
  };
- const result=[],assigned=new Set();
+ const allProducts=makeProducts(rows),result=[];
  for(const picker of (pickers||[])){
   const label=String(picker.line||'').trim();if(!label)continue;
   const parts=label.split(/\s*(?:&|\band\b|,|\/)\s*/i).map(x=>x.trim()).filter(Boolean);
@@ -1102,17 +1098,13 @@ function managerDailyResolveLines(rows,pickers){
    for(const key of keys)matched.push(...(locationMap.get(key)||[]));
    if(!matched.length&&!/^(?:a\s*[-_ ]\s*0*\d+|aisle\s*0*\d+|\d+)$/i.test(part))matched.push(...(lineMap.get(managerDailyLineKey(part))||[]));
   }
-  const products=makeProducts([...new Map(matched.map(r=>[r.productKey,r])).values()]);
+  const specific=makeProducts([...new Map(matched.map(r=>[r.productKey,r])).values()]);
+  const seen=new Set(specific.map(p=>p.key));
+  const products=[...specific,...allProducts.filter(p=>!seen.has(p.key))];
   if(!products.length)continue;
-  products.forEach(p=>assigned.add(p.key));
-  result.push({pickerId:String(picker.id),pickerName:String(picker.name||'Picker'),lineName:label,sourceLabel:'Matched workbook location: '+label,products,cursor:0});
+  result.push({pickerId:String(picker.id),pickerName:String(picker.name||'Picker'),lineName:label,sourceLabel:specific.length?'Matched location first; remaining store products used as backup':'No exact location match; using store workbook products',products,cursor:0});
  }
- const unmatched=makeProducts(rows.filter(r=>!assigned.has(r.productKey)));
- if(unmatched.length)result.push({pickerId:'unassigned',pickerName:'Store Products',lineName:'Unmatched / Other Locations',sourceLabel:'Workbook locations not assigned to a Picker line',products:unmatched,cursor:0});
- if(!result.length){
-  const products=makeProducts(rows);
-  if(products.length)result.push({pickerId:'store',pickerName:'Store Products',lineName:'All Workbook Locations',sourceLabel:'All locations from uploaded workbook',products,cursor:0});
- }
+ if(!result.length){const products=allProducts;if(products.length)result.push({pickerId:'store',pickerName:'Store Products',lineName:'All Workbook Locations',sourceLabel:'All locations from uploaded workbook',products,cursor:0})}
  if(!result.length)throw new Error('No valid products with SKU or Barcode were found in the selected worksheet.');
  return result;
 }
